@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -44,7 +45,7 @@ func TestDelay(t *testing.T) {
 		}
 	})
 
-	// The random pause is up to 1000 hours, so nothing may happen within the test.
+	// The random pause is up to the longest possible one, so nothing may happen within the test.
 	for name, tt := range map[string]struct{ status, tag string }{
 		"before the pull":      {status(digestA, "", "", false), manifestB},
 		"before the reboot":    {status(digestA, digestB, "", false), manifestB},
@@ -57,7 +58,7 @@ func TestDelay(t *testing.T) {
 			// Each restart ends the wait and starts a new one, and none of them is a reboot.
 			for range maxReboots + 2 {
 				next := newAgent(t, f)
-				next.statePath, next.maxDelay = a.statePath, 1000*time.Hour
+				next.statePath, next.maxDelay = a.statePath, math.MaxInt64
 				next.loadState()
 				run(t, next, f, 20*time.Millisecond)
 				a = next

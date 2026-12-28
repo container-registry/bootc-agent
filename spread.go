@@ -17,7 +17,7 @@ func (a *agent) pause(ctx context.Context, step, digest string, leaving, pulled 
 		}
 		return nil
 	}
-	wait := rand.N(a.maxDelay + 1)
+	wait := rand.N(a.maxDelay)
 	slog.Info("waiting before the next step", "step", step, "digest", digest, "after", wait.Round(time.Second))
 	select {
 	case <-ctx.Done():
