@@ -218,8 +218,13 @@ func (a *agent) report(digest, action string, err error) {
 
 // follow settles the last change and then keeps the host on the image of the tag.
 func (a *agent) follow(ctx context.Context) error {
-	if err := a.settle(ctx); err != nil && ctx.Err() == nil {
-		return fmt.Errorf("settle last change: %w", err)
+	for err := a.settle(ctx); err != nil && ctx.Err() == nil; err = a.settle(ctx) {
+		slog.Warn("the last change could not be settled, trying again", "after", a.lookupInterval, "error", err)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(a.lookupInterval):
+		}
 	}
 	check := a.tryCheck(ctx)
 	timer := a.checkTimer()

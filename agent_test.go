@@ -55,11 +55,17 @@ type fakeRunner struct {
 	onCall func(command string)
 	// onLookup runs before each read of the tag.
 	onLookup func()
+	// onStatus runs before each read of the host status, with their number.
+	onStatus func(reads int)
+	reads    int
 }
 
 func (f *fakeRunner) Run(_ context.Context, name string, args ...string) ([]byte, error) {
 	command := strings.Join(append([]string{name}, args...), " ")
 	if command == "bootc status --json" {
+		if f.reads++; f.onStatus != nil {
+			f.onStatus(f.reads)
+		}
 		return []byte(f.status), nil
 	}
 	if strings.HasPrefix(command, "skopeo inspect --raw ") {
@@ -308,6 +314,27 @@ func TestIntentIsSavedBeforeReboot(t *testing.T) {
 	moveTag(t, a, digestB)
 	if len(f.calls) != 2 || f.calls[1] != rebootCall {
 		t.Errorf("calls = %q, want a switch and a reboot", f.calls)
+	}
+}
+
+func TestFailedStatusAtTheStartIsTriedAgain(t *testing.T) {
+	f := &fakeRunner{tag: manifestB, status: "cut off"}
+	a := newAgent(t, f)
+	a.lookupInterval = time.Millisecond
+	a.state.Intent = &intent{Digest: digestB, Check: true}
+	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	f.onStatus = func(reads int) {
+		if reads == 3 {
+			f.status = status(digestB, "", digestA, false)
+		}
+	}
+	f.onLookup = stop
+	if err := a.follow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.state; got.Intent != nil || got.Last == nil || got.Last.Action != "healthy" {
+		t.Errorf("intent %+v last %+v, want the health check done", got.Intent, got.Last)
 	}
 }
 
