@@ -1,5 +1,5 @@
 # Two stages: the binary is built on the host by `task release-assets` or here,
-# then copied into a base image that contains nothing else.
+# then copied with its systemd unit into a base image that contains nothing else.
 #
 # Every choice below is deliberate; see the comment above it before changing it.
 
