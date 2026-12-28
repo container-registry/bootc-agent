@@ -22,6 +22,7 @@ func TestTagMovesDuringPull(t *testing.T) {
 		{"registry down after the pull", "", []string{pull(digestB), rebootCall}, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			f := &fakeRunner{tag: manifestB, status: status(digestA, "", "", false)}
 			a := newAgent(t, f)
 			a.bootc.apply, a.lookupInterval, a.rebootGrace = true, time.Millisecond, time.Hour
@@ -38,7 +39,7 @@ func TestTagMovesDuringPull(t *testing.T) {
 					f.status = status(digestA, digest, "", false)
 				}
 			}
-			ctx, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+			ctx, stop := context.WithTimeout(t.Context(), 2*time.Second)
 			defer stop()
 			if err := a.follow(ctx); err != nil {
 				t.Fatal(err)

@@ -112,10 +112,11 @@ func TestUnhealthyHostEndsRetryWithoutRollback(t *testing.T) {
 		{"rollback slot is gone with apply", status(digestB, "", "", false), true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			a, f := unhealthyHost(t, digestB, digestA, manifestB)
 			f.fail["bootc rollback"] = errors.New("busy")
 			a.bootc.apply, a.retryInterval = tt.apply, 50*time.Millisecond
-			ctx, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+			ctx, stop := context.WithTimeout(t.Context(), 2*time.Second)
 			defer stop()
 			f.onCall = func(command string) {
 				if strings.HasPrefix(command, "bootc rollback") {

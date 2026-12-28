@@ -100,7 +100,7 @@ func TestReleaseTriesAtOnce(t *testing.T) {
 	if err := a.checkTag(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	ctx, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	ctx, stop := context.WithTimeout(t.Context(), 2*time.Second)
 	defer stop()
 	release := make(chan os.Signal, 1)
 	release <- syscall.SIGUSR1

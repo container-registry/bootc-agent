@@ -42,6 +42,7 @@ The agent runs as root on the host. It needs `bootc`, `skopeo` and `systemctl`, 
 - A pull without progress for `BOOTC_AGENT_PULL_STALL_TIMEOUT` (default `5m`, `0` is off) is ended and counts as failed.
 - Progress: 64 KiB read or written, a process that starts or ends, CPU work, or a wait for the disk.
 - The tag is read again after the pull. Moved away: no reboot into the pulled image.
+- Without `BOOTC_AGENT_APPLY=true` only the next check does that. A reboot before it boots the pulled image.
 
 ## Many Hosts on One Tag
 
