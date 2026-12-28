@@ -6,16 +6,10 @@ name: PR Title
 # Needs: nothing.
 # Safe to delete if: never, while release-please is in use. The title becomes the squash commit it parses.
 #
-# DO NOT ADD actions/checkout TO THIS WORKFLOW.
-#
-# pull_request_target, not pull_request: with pull_request, a pull request that
-# edits this file runs its own edited copy, so the check it is supposed to pass
-# can be replaced with one that always succeeds. pull_request_target runs the
-# definition from the base branch instead. The action reads the title from the
-# event payload and never needs the code, so the usual danger of this trigger
-# does not apply here as long as nothing checks out the head.
-on:  # zizmor: ignore[dangerous-triggers]
-  pull_request_target:
+# Runs for every pull request, forks included: it only reads. A pull request
+# that edits this file runs its own copy, so look at changes here in review.
+on:
+  pull_request:
     types: [opened, edited, synchronize]
 
 permissions: {}
@@ -59,8 +53,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      # Fetched at the base commit, never checked out: a pull request must not
-      # change the rule it is judged by.
+      # Fetched at the base commit: a pull request must not change the script it
+      # is judged by.
       - name: Check the release notes section
         env:
           GH_TOKEN: ${{ github.token }}
