@@ -113,6 +113,32 @@ func TestReleaseTriesAtOnce(t *testing.T) {
 	}
 }
 
+func TestReleaseGivesAFailedImageNoNewTry(t *testing.T) {
+	f := &fakeRunner{status: status(digestA, "", digestB, false), tag: manifestB}
+	a := newAgent(t, f)
+	a.bootc.apply = true
+	a.state.Target, a.state.Rejected = move{To: digestB}, digestB
+	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	release := make(chan os.Signal, 2)
+	release <- syscall.SIGUSR1
+	release <- syscall.SIGUSR1
+	a.release = release
+	reads := 0
+	// The third read comes after the check of the first release is over.
+	f.onLookup = func() {
+		if reads++; reads == 3 {
+			stop()
+		}
+	}
+	if err := a.follow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if reads != 3 || len(f.calls) != 0 || a.state.Rejected != digestB {
+		t.Errorf("%d reads of the tag, calls %q, rejected %q, want the host left alone", reads, f.calls, a.state.Rejected)
+	}
+}
+
 func TestBackoff(t *testing.T) {
 	for i, minutes := range []time.Duration{1, 2, 4, 8, 16, 30, 30} {
 		want := minutes * time.Minute

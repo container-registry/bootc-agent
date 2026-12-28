@@ -53,7 +53,7 @@ Health command fails for 5 minutes: the host goes back to the image before and l
 ```bash
 journalctl -u bootc-agent -f    # what the agent does
 bootc status                    # what the host runs
-systemctl reload bootc-agent    # end a pause after a failed move
+systemctl reload bootc-agent    # end a pause after a failed move, not for an image that failed its health command
 ```
 
 Without `BOOTC_AGENT_APPLY=true` the new image waits for the next reboot.
