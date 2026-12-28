@@ -19,10 +19,10 @@ repository:
   #                 publish itself, which cannot be undone.
   #   is_template - every repository created from the template would itself
   #                 become a template.
-  # Leave description and topics empty rather than inheriting the template's.
-  description: ""
+  # Description and topics here overwrite the ones on GitHub. Change them in this file.
+  description: "Keeps a bootc machine on the image its registry tag points to. Checks the tag, updates, reboots, and rolls back if the new image fails its health check. No open ports needed."
   homepage: ""
-  topics: []
+  topics: [auto-update, bootable-containers, bootc, container-registry, edge, golang, linux]
   has_issues: true
   has_projects: true
   has_wiki: false
@@ -72,9 +72,6 @@ labels:
   component/config:
     color: c5def5
     description: Configuration related
-  component/chart:
-    color: 0e8a16
-    description: The Helm chart under deploy/chart
   dependencies:
     color: 0366d6
     description: Dependencies update

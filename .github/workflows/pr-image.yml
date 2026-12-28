@@ -203,11 +203,9 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         env:
           MARKER: "<!-- pr-preview-image -->"
-          SIBLING_MARKER: "<!-- pr-preview-chart -->"
         with:
           script: |
             const marker = process.env.MARKER;
-            const siblingMarker = process.env.SIBLING_MARKER;
             const staleStart = '<!-- preview:stale-start -->';
             const staleEnd = '<!-- preview:stale-end -->';
             const stackNumber = process.env.STACK_NUMBER;
@@ -307,14 +305,6 @@ jobs:
               stackSection.push('', 'Lower PRs publish nothing of their own; push a fix there, then `gh stack rebase && gh stack push` to rebuild this one.');
             }
 
-            const sibling = comments.find(comment =>
-              comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(siblingMarker));
-            const siblingSection = sibling
-              ? ['', sibling.body.includes(staleStart)
-                  ? `A preview chart for this pull request has a comment, but it is currently marked outdated: ${sibling.html_url}`
-                  : `A preview chart for this pull request is published too, and its comment carries the command that installs it against this image: ${sibling.html_url}`]
-              : [];
-
             const body = [
               marker,
               `A preview image for this pull request is available, built from \`${short}\`:`,
@@ -325,7 +315,6 @@ jobs:
               '',
               `Digest: \`${DIGEST}\``,
               ...stackSection,
-              ...siblingSection,
               '',
               'Signature:',
               '',

@@ -29,7 +29,7 @@ ARG TARGETARCH
 # produce the same binary. The version is stamped in so the binary can report
 # which release it came from.
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/app .
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/bootc-agent .
 
 # hadolint ignore=DL3006
 FROM ${BASE_IMAGE}@${BASE_IMAGE_DIGEST}
@@ -38,17 +38,17 @@ FROM ${BASE_IMAGE}@${BASE_IMAGE_DIGEST}
 ARG VERSION=dev
 
 # Consumed by tooling and by GitHub to link the image back to this repository.
-LABEL org.opencontainers.image.title="{{REPO_NAME}}" \
-      org.opencontainers.image.description="{{REPO_DESCRIPTION}}" \
-      org.opencontainers.image.source="https://github.com/{{ORG_NAME}}/{{REPO_NAME}}" \
+LABEL org.opencontainers.image.title="bootc-agent" \
+      org.opencontainers.image.description="Keeps a bootc machine on the image its registry tag points to. Checks the tag, updates, reboots, and rolls back if the new image fails its health check. No open ports needed." \
+      org.opencontainers.image.source="https://github.com/container-registry/bootc-agent" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.vendor="{{COPYRIGHT_HOLDER}}"
+      org.opencontainers.image.vendor="8gears AG"
 
-COPY --from=builder /out/app /app
+COPY --from=builder /out/bootc-agent /bootc-agent
 
 # The distroless nonroot tag already runs as 65532. Stated explicitly so it
 # survives a base image change.
 USER 65532:65532
 
-ENTRYPOINT ["/app"]
+ENTRYPOINT ["/bootc-agent"]

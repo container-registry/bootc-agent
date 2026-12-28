@@ -16,14 +16,11 @@ short version of this in a header comment; this is the map.
 | `labeler.yml`, `pr-size-labeler.yml` | Label pull requests by path and by size. | nothing |
 | `welcome.yml` | Greets first-time contributors. | nothing |
 | `apply-settings.yml` | Applies `.github/settings.yml`, and checks for drift weekly. | `SETTINGS_TOKEN` |
-| `release-please.yml` | Opens the app and chart release pull requests and triggers publishing. | nothing |
+| `release-please.yml` | Opens the release pull request and triggers publishing. | nothing |
 | `release-notes.yml` | Puts each pull request's release notes under its entry in a published release. | nothing |
 | `release-assets.yml` | Builds, attests and uploads binaries and their SBOM, from the commit the release tag resolves to. | nothing |
-| `chart-ci.yml` | Lints, renders, unit-tests, scans and dry-run packages the Helm chart. Path-filtered, so never a required check. | nothing |
-| `publish-chart.yml` | Packages, pushes, signs and documents the chart for a `chart-v*` release. | nothing for ttl.sh; `CHART_REPOSITORY` and the registry secrets for a real registry |
 | `publish-image.yml` | Builds, pushes, verifies the platform set (`task image:verify`), signs and attests the container image, from the commit the release tag resolves to. | nothing for GHCR |
 | `pr-image.yml` | Builds, pushes, signs and SBOM-attests a preview image per pull request, `pr-<N>`, and comments the reference. Runs when the diff against `main` touches an image input; in a stack only for the top pull request. | nothing for GHCR |
-| `pr-chart.yml` | Packages, pushes and signs a preview chart per pull request, `X.Y.Z-pr.<N>`, and comments the install command. Same rules, chart inputs. | nothing for ttl.sh; `CHART_REPOSITORY` and the registry secrets for a real registry |
 
 ## Configuration
 
@@ -36,10 +33,7 @@ short version of this in a header comment; this is the map.
 | `.github/dco.yml` | dco2 app behaviour, if the app is installed |
 | `versions.env` | Every tool version pin, read by both the Taskfile and CI |
 | `.yamllint`, `.golangci.yaml` | Linter configuration |
-| `.release-please/config-app.json`, `.release-please/manifest-app.json`, `version.txt` | Release state. The directory is excluded from releases, so a second release line (a chart, say) can exclude the app line's state the same way |
-| `taskfile/helm.yml`, `taskfile/ct-lintconf.yaml` | The chart's tasks under `task helm:*`, and the chart-testing lint config that tolerates release-please's `# x-release-please-version` stamp |
-| `deploy/chart/` | The Helm chart, its tests, schema, changelog and Artifact Hub metadata |
-| `.release-please/config-chart.json`, `.release-please/manifest-chart.json` | The chart release line's state |
+| `.release-please/config-app.json`, `.release-please/manifest-app.json`, `version.txt` | Release state. A change to the directory alone does not cut a release |
 | `optional/renovate.json` | Renovate config: a replacement for Dependabot, or a complement limited to `versions.env` and the base image digest |
 
 ## Scripts
@@ -56,7 +50,6 @@ short version of this in a header comment; this is the map.
 |--------|---------|------------|
 | `SETTINGS_TOKEN` | `apply-settings.yml` | The job reports what it skipped and succeeds. `GITHUB_TOKEN` can only manage labels. |
 | `SCORECARD_TOKEN` | `scorecard.yml` | Branch protection is not scored. Everything else works. |
-| `CHART_REGISTRY_USERNAME`, `CHART_REGISTRY_PASSWORD` | `publish-chart.yml` | The chart is pushed anonymously to ttl.sh, where it expires within 24 hours. Set `CHART_REPOSITORY` and these to publish somewhere durable. |
 
 Use a fine-grained personal access token scoped to this repository, with **Administration: read and write** and
 **Metadata: read**.
@@ -75,21 +68,15 @@ Use a fine-grained personal access token scoped to this repository, with **Admin
 - **Never require a path-filtered workflow as a status check.** It does not report at all on a pull request that
   misses its filter, and the check waits forever. Require `required-checks` instead.
 - **A `paths` filter sees one pull request's slice, not its stack.** In a native GitHub stack (`gh stack`) a
-  path-filtered workflow runs for the top pull request only if its own diff matches. `pr-image.yml` and
-  `pr-chart.yml` keep their allowlist in a job and diff against the stack base; only the top of a stack
+  path-filtered workflow runs for the top pull request only if its own diff matches. `pr-image.yml`
+  keeps its allowlist in a job and diffs against the stack base; only the top of a stack
   publishes, on the `stacked` event (GitHub links the stack after opening its pull requests) and on every
   push. `.github/actionlint.yaml` ignores actionlint's unknown-type error for `stacked`. Pull requests chained
   by hand without `gh stack` are not a stack: the bottom one is an ordinary pull request, the ones above it
   match no `branches: [main]` trigger.
-- **`pull_request_target` workflows must never check out the pull request.** Three workflows use that trigger and
+- **`pull_request_target` workflows must never check out the pull request.** Four workflows use that trigger and
   say so; `repo-lint` fails the build if one ever gains a checkout step.
-<!-- pack:chart:start -->
-- **A `(chart)`-scoped pull request that touches a file outside the app line's excluded paths bumps the app
-  version.** Not anything outside `deploy/chart`: `docs`, `.github`, `.release-please`, `deploy` and `taskfile`
-  are excluded, so it takes a root file such as `Taskfile.yml` or `versions.env`. release-please filters by
-  path, not by scope, and `Chart Scope Paths` fails the pull request; split it.
-<!-- pack:chart:end -->
-- **A `feat:` confined to an excluded path releases nothing.** `exclude-paths` is set to `docs`, `.github`, `.release-please`, `deploy` and `taskfile`,
-  and it is evaluated per file: one file outside pulls the whole commit back in.
+- **A `feat:` confined to an excluded path releases nothing.** `exclude-paths` is set to `docs`, `.github` and
+  `.release-please`, and it is evaluated per file: one file outside pulls the whole commit back in.
 - **An open release pull request only refreshes when its body would change.** `always-update: true` in
   `.release-please/config-app.json` forces a rewrite on every push to `main`. Do not remove it.

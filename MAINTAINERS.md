@@ -4,12 +4,10 @@ Maintainers review and merge changes, cut releases, and handle security reports.
 
 | Name | GitHub | Areas |
 |------|--------|-------|
-| {{MAINTAINER_NAME}} | [@{{MAINTAINER_GITHUB}}](https://github.com/{{MAINTAINER_GITHUB}}) | all |
+| Prasanth Baskar | [@bupd](https://github.com/bupd) | all |
 
-`.github/CODEOWNERS` is what GitHub uses to request reviews, and it routes to the
-`@{{ORG_NAME}}/maintainers` **team**. Adding a row to the table above therefore does nothing on its own: a new
-maintainer must also be added to that team, or CODEOWNERS changed to name them directly. Otherwise they are
-listed here and never receive a review request.
+`.github/CODEOWNERS` is what GitHub uses to request reviews. A new maintainer goes into the table above and into
+that file.
 
 ## Becoming a Maintainer
 
@@ -21,7 +19,3 @@ current maintainers carries it.
 
 Open a pull request removing yourself. Maintainers who have been inactive for six months may be moved to
 emeritus by the remaining maintainers, with no judgement implied and the door open.
-
-## Emeritus
-
-<!-- Former maintainers, with thanks. -->
