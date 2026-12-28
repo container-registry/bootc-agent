@@ -15,10 +15,12 @@ func TestTimeoutEndsHungCheck(t *testing.T) {
 	for _, tt := range []struct {
 		name, command string
 		limit         time.Duration
+		// survives is set for a child that the kill of the group does not reach.
+		survives bool
 	}{
-		{"child in front", `sh -c 'echo $$ > "$PIDFILE"; exec sleep 30'; true`, killDelay},
-		{"child in the background", `sleep 30 & echo $! > "$PIDFILE"; wait`, killDelay},
-		{"child in its own session", `setsid sleep 30; true`, 2 * killDelay},
+		{"child in front", `sh -c 'echo $$ > "$PIDFILE"; exec sleep 30'; true`, killDelay, false},
+		{"child in the background", `sleep 30 & echo $! > "$PIDFILE"; wait`, killDelay, false},
+		{"child in its own session", `setsid sh -c 'echo $$ > "$PIDFILE"; exec sleep 30'; true`, 2 * killDelay, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -33,11 +35,17 @@ func TestTimeoutEndsHungCheck(t *testing.T) {
 			}
 			data, err := os.ReadFile(pidFile)
 			if err != nil {
-				return
+				t.Fatal(err)
 			}
 			pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
 			if err != nil {
 				t.Fatal(err)
+			}
+			if tt.survives {
+				if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+					t.Errorf("end the child: %v", err)
+				}
+				return
 			}
 			for range 100 {
 				if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {

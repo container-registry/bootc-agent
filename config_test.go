@@ -17,7 +17,7 @@ func TestConfigMistakes(t *testing.T) {
 		timeout string
 		wantErr string
 	}{
-		{"good", []string{"-apply=false", "-health-timeout", "1m"}, "", ""},
+		{"good", []string{"-apply=false", "-check-interval", "1m", "-health-timeout", "1m"}, "", ""},
 		{"value after a boolean flag", []string{"-apply", "false", "-dry-run"}, "", `"false"`},
 		{"stray argument at the end", []string{"-apply", "now"}, "", `"now"`},
 		{"no interval", []string{"-check-interval=0"}, "", "check-interval"},
