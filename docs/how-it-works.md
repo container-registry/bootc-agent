@@ -63,3 +63,11 @@ The agent runs as root on the host. It needs `bootc`, `skopeo` and `systemctl`, 
 ```bash
 curl -H "Authorization: $SECRET" -d '{"repository":"os/base","tag":"stable"}' https://host.example.com:9180/webhook
 ```
+
+## Requests to the Registry
+
+- A check is one `HEAD` for the tag. The manifest is read at the start of the agent and when the tag has moved.
+- The login goes only to the registry of the image, over https. Redirects are not followed.
+- Token service on another host: no login is sent, the manifest is read with `skopeo` instead.
+- Any other `HEAD` problem: same, with one line in the journal.
+- Registry without TLS: set `BOOTC_AGENT_REGISTRY_HTTP=true`, and allow it in `registries.conf` for the pull.

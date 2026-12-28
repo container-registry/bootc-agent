@@ -134,7 +134,11 @@ func (s *state) countReboot() (undo func()) {
 }
 
 type agent struct {
-	image          image
+	image image
+	// head reads the digest of the tag without its manifest, nil for never.
+	head *headReader
+	// seen is what the tag pointed to at the last read of its manifest.
+	seen           tagged
 	bootc          *bootc
 	run            runner
 	healthCmd      string
@@ -314,7 +318,7 @@ func (a *agent) tryCheck(ctx context.Context) <-chan time.Time {
 
 // checkTag moves the host to the image the tag points to now.
 func (a *agent) checkTag(ctx context.Context) error {
-	want, err := readManifest(ctx, a.run, a.image)
+	want, err := a.readTag(ctx)
 	if err != nil {
 		a.leaveWithoutTag(ctx)
 		return err
@@ -446,7 +450,7 @@ func (a *agent) rebootInto(ctx context.Context, digest string, leaving, pulled b
 
 // stillOnTag returns errTagMoved if the tag shows another image. A tag that cannot be read does not stop the move.
 func (a *agent) stillOnTag(ctx context.Context, digest string) error {
-	want, err := readManifest(ctx, a.run, a.image)
+	want, err := a.readTag(ctx)
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()

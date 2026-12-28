@@ -29,15 +29,15 @@ var version = "dev"
 const exitWrongSettings = 78
 
 type config struct {
-	image, healthCmd           string
-	listen, tlsCert, tlsKey    string
-	secret                     string
-	statePath                  string
-	healthTimeout              time.Duration
-	checkInterval, maxDelay    time.Duration
-	pullStallTimeout           time.Duration
-	apply, dryRun, enforceSigs bool
-	version                    bool
+	image, healthCmd                         string
+	listen, tlsCert, tlsKey                  string
+	secret                                   string
+	statePath                                string
+	healthTimeout                            time.Duration
+	checkInterval, maxDelay                  time.Duration
+	pullStallTimeout                         time.Duration
+	apply, dryRun, enforceSigs, registryHTTP bool
+	version                                  bool
 }
 
 func parseConfig(args []string, getenv func(string) string) (config, error) {
@@ -72,6 +72,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	f.BoolVar(&c.apply, "apply", envBool("BOOTC_AGENT_APPLY"), "reboot into the new image at once")
 	f.BoolVar(&c.dryRun, "dry-run", envBool("BOOTC_AGENT_DRY_RUN"), "log bootc changes instead of running them")
 	f.BoolVar(&c.enforceSigs, "enforce-sigpolicy", envBool("BOOTC_AGENT_ENFORCE_SIGPOLICY"), "require a signature policy on switch")
+	f.BoolVar(&c.registryHTTP, "registry-http", envBool("BOOTC_AGENT_REGISTRY_HTTP"), "the registry has no TLS, so send the HEAD request over http")
 	f.BoolVar(&c.version, "version", false, "print the version and exit")
 	if err := f.Parse(args); err != nil {
 		return c, err
@@ -138,6 +139,7 @@ func run(ctx context.Context, c config, release <-chan os.Signal) error {
 	}
 	a := &agent{
 		image:          img,
+		head:           newHeadReader(img, c.registryHTTP),
 		bootc:          &bootc{run: execRunner{}, pull: execRunner{stallTimeout: c.pullStallTimeout}, apply: c.apply, dryRun: c.dryRun, enforceSigpolicy: c.enforceSigs},
 		run:            execRunner{},
 		healthCmd:      c.healthCmd,
