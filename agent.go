@@ -91,12 +91,16 @@ func (a *agent) moveTo(ctx context.Context, st hostStatus, want tagged) error {
 		return a.reboot(ctx, want.digest)
 	// bootc refuses to switch to an image the host already has, so only the staged one has to go.
 	case st.Staged != nil && (want.has(st.Booted) || st.RollbackQueued && want.has(st.Rollback)):
-		if err := a.bootc.dropStaged(ctx, st.Staged); err != nil || a.bootc.dryRun {
+		if err := a.bootc.dropStaged(ctx, st.Staged); err != nil {
 			return err
 		}
-		after, err := a.bootc.status(ctx)
-		if err != nil {
-			return err
+		after := st
+		after.Staged = nil
+		if !a.bootc.dryRun {
+			var err error
+			if after, err = a.bootc.status(ctx); err != nil {
+				return err
+			}
 		}
 		if after.Staged != nil {
 			return fmt.Errorf("%s is still staged", after.Staged.digest())

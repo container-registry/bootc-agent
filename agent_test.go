@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -160,6 +162,25 @@ func TestDryRunChangesNothing(t *testing.T) {
 		a.bootc.apply, a.bootc.dryRun = true, true
 		if err := a.checkTag(t.Context()); err != nil || len(f.calls) != 0 {
 			t.Errorf("calls %q err %v, want none", f.calls, err)
+		}
+	}
+}
+
+func TestDryRunShowsRebootAfterUnstage(t *testing.T) {
+	var out bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+	defer slog.SetDefault(old)
+
+	f := &fakeRunner{tag: manifestB, status: status(digestA, digestC, digestB, true)}
+	a := newAgent(t, f)
+	a.bootc.apply, a.bootc.dryRun = true, true
+	if err := a.checkTag(t.Context()); err != nil || len(f.calls) != 0 {
+		t.Errorf("calls %q err %v, want none", f.calls, err)
+	}
+	for _, command := range []string{"ostree admin undeploy 0", "systemctl reboot"} {
+		if !strings.Contains(out.String(), command) {
+			t.Errorf("%q is missing in the log:\n%s", command, out.String())
 		}
 	}
 }
