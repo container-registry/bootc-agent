@@ -28,6 +28,18 @@ func TestSaveStateSyncsDirectory(t *testing.T) {
 	}
 }
 
+func TestStateDirectoryIsCreated(t *testing.T) {
+	f := &fakeRunner{tag: manifestB, status: status(digestA, "", "", false)}
+	a := newAgent(t, f)
+	a.statePath = filepath.Join(t.TempDir(), "lib", "bootc-agent", "state.json")
+	if err := a.checkTag(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := savedState(t, a); len(f.calls) != 1 || got.Target.To != digestB {
+		t.Errorf("calls %q target %q, want the host moved to B", f.calls, got.Target.To)
+	}
+}
+
 func TestUnreadableStateIsPutAside(t *testing.T) {
 	for name, content := range map[string]string{
 		"empty": "", "cut off": `{"rejected":"x","target":{"to":`, "other type": `{"history":"none"}`, "directory": "",

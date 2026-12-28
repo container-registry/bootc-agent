@@ -173,6 +173,9 @@ func (a *agent) saveState() error {
 	if err != nil {
 		return err
 	}
+	if err := os.MkdirAll(filepath.Dir(a.statePath), 0o700); err != nil {
+		return err
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(a.statePath), ".state-*")
 	if err != nil {
 		return err

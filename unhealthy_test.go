@@ -51,7 +51,7 @@ func TestUnhealthyHostTakesFix(t *testing.T) {
 			case "rollback fails":
 				f.fail["bootc rollback"] = errors.New("busy")
 			case "state not writable":
-				a.statePath = filepath.Join(t.TempDir(), "missing", "state.json")
+				a.statePath = filepath.Join(os.DevNull, "state.json")
 			}
 			a.checkInterval = time.Millisecond
 			ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
@@ -117,7 +117,7 @@ func TestUnhealthyImageRecovers(t *testing.T) {
 func TestStateNeedsToBeSavedOnHealthyHost(t *testing.T) {
 	f := &fakeRunner{status: status(digestA, "", "", false)}
 	a := newAgent(t, f)
-	a.statePath = filepath.Join(t.TempDir(), "missing", "state.json")
+	a.statePath = filepath.Join(os.DevNull, "state.json")
 	moveTag(t, a, digestB)
 	if _, err := os.Stat(a.statePath); err == nil || len(f.calls) != 0 {
 		t.Errorf("calls %q, want none without a saved intent", f.calls)

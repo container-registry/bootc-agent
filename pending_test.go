@@ -122,10 +122,11 @@ func TestOneRebootWhileTheHostGoesDown(t *testing.T) {
 		again bool
 	}{{"reboot under way", time.Hour, false}, {"reboot never came", 20 * time.Millisecond, true}} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			f := &fakeRunner{tag: manifestB, status: status(digestA, "", "", false)}
 			a := newAgent(t, f)
 			a.bootc.apply, a.rebootGrace, a.checkInterval = true, tt.grace, time.Millisecond
-			ctx, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+			ctx, stop := context.WithTimeout(t.Context(), 2*time.Second)
 			defer stop()
 			f.onCall = func(string) {
 				f.status = status(digestA, digestB, "", false)

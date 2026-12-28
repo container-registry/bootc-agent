@@ -385,6 +385,7 @@ func TestTagIsReadOnATimer(t *testing.T) {
 		{"held, moved tag", manifestB, manifestC, held, time.Millisecond, digestC, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			f := &fakeRunner{tag: tt.first, status: status(digestA, "", "", false)}
 			a := newAgent(t, f)
 			a.bootc.apply, a.checkInterval, a.lookupInterval = true, tt.interval, time.Hour
@@ -402,7 +403,7 @@ func TestTagIsReadOnATimer(t *testing.T) {
 					f.tag = tt.then
 				}
 			}
-			ctx, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+			ctx, stop := context.WithTimeout(t.Context(), 2*time.Second)
 			defer stop()
 			if err := a.follow(ctx); err != nil {
 				t.Fatal(err)
