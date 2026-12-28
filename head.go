@@ -97,7 +97,7 @@ func (h *headReader) head(ctx context.Context) (digest, challenge string, err er
 	return digest, "", nil
 }
 
-// newToken asks the realm of the challenge for a token. The login goes there. Many registries have it on another host.
+// newToken asks the realm of the challenge for a token. The login goes there. Over https it can be on another host or port.
 func (h *headReader) newToken(ctx context.Context, challenge string) (string, error) {
 	kind, rest, _ := strings.Cut(challenge, " ")
 	if !strings.EqualFold(kind, "Bearer") {

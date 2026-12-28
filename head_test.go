@@ -221,6 +221,7 @@ func TestWhereTheLoginGoes(t *testing.T) {
 	}{
 		{"https://registry.example.com/token", false, "registry.example.com"},
 		{"https://registry.example.com:443/token", false, "registry.example.com:443"},
+		// Over https another port is allowed like another host.
 		{"https://registry.example.com:8443/token", false, "registry.example.com:8443"},
 		{"https://auth.example.com/token", false, "auth.example.com"},
 		{"http://registry.example.com/token", false, ""},
