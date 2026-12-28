@@ -119,7 +119,7 @@ func TestWebhookDoesNotRetryAFailedImage(t *testing.T) {
 	wake := make(chan struct{}, 1)
 	wake <- struct{}{}
 	a.wake = wake
-	ctx, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	ctx, stop := context.WithTimeout(t.Context(), 2*time.Second)
 	defer stop()
 	if err := a.follow(ctx); err != nil {
 		t.Fatal(err)

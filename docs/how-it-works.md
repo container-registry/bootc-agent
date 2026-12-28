@@ -56,6 +56,7 @@ The agent runs as root on the host. It needs `bootc`, `skopeo` and `systemctl`, 
 - Optional. No `BOOTC_AGENT_SECRET`: no listener, no open port.
 - With a secret: listens on `:9180`, or on `BOOTC_AGENT_LISTEN`. TLS with `BOOTC_AGENT_TLS_CERT` and `BOOTC_AGENT_TLS_KEY`.
 - Request: `POST /webhook`, `Authorization: <secret>`, any JSON that names the repository and the tag.
+- Without TLS the secret crosses the network in clear text. Use TLS or a network you trust.
 - Means only "check now". The tag in the registry decides what happens.
 - A failed image is not tried again because of a webhook.
 
