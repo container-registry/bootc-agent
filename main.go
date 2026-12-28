@@ -18,6 +18,9 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
+// exitWrongSettings is EX_CONFIG of sysexits. A panic exits with 2, so 2 cannot tell the two apart.
+const exitWrongSettings = 78
+
 type config struct {
 	image                      string
 	checkInterval              time.Duration
@@ -97,7 +100,7 @@ func main() {
 	}
 	if err != nil {
 		slog.Error("wrong settings", "error", err)
-		os.Exit(2)
+		os.Exit(exitWrongSettings)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

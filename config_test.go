@@ -72,7 +72,7 @@ func TestWrongImageIsAWrongSetting(t *testing.T) {
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestWrongImageIsAWrongSetting$")
 	cmd.Env = append(os.Environ(), "BOOTC_AGENT_TEST_MAIN=1", "BOOTC_AGENT_IMAGE=registry.example.com/os/base")
-	if out, err := cmd.CombinedOutput(); cmd.ProcessState.ExitCode() != 2 {
-		t.Errorf("err = %v, want exit code 2, which is not started again:\n%s", err, out)
+	if out, err := cmd.CombinedOutput(); cmd.ProcessState.ExitCode() != 78 || !strings.Contains(string(out), "wrong settings") {
+		t.Errorf("err = %v, want exit code 78, a panic has 2:\n%s", err, out)
 	}
 }
