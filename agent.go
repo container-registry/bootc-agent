@@ -93,7 +93,7 @@ type state struct {
 	Reboots []time.Time `json:"reboots,omitempty"`
 	// Unproven counts the own reboots since the last healthy result, however long they take.
 	Unproven int `json:"unproven_reboots,omitempty"`
-	// Held is why the agent stopped moving the host until the tag moves or a release.
+	// Held is why the agent stopped moving the host. heldForTime ends by itself, others when the tag moves or with a release.
 	Held string `json:"held,omitempty"`
 	// HeldFor is the image that caused the hold, so it cannot end the hold itself.
 	HeldFor string `json:"held_for,omitempty"`
@@ -101,11 +101,20 @@ type state struct {
 	History []string `json:"history,omitempty"`
 }
 
-// hold reports whether another reboot would be a loop, and stays true until something ends the hold.
+// heldForTime is a hold that ends when the oldest of these reboots leaves rebootWindow.
+const heldForTime = "too many reboots in a short time"
+
+// hold reports whether another reboot would be a loop.
 func (s *state) hold(now time.Time) bool {
 	s.Reboots = slices.DeleteFunc(s.Reboots, func(t time.Time) bool { return now.Sub(t) >= rebootWindow })
-	if len(s.Reboots) >= maxReboots || s.Unproven >= maxReboots {
+	switch {
+	case s.Unproven >= maxReboots:
 		s.Held = "too many reboots"
+	case s.Held != "" && s.Held != heldForTime:
+	case len(s.Reboots) >= maxReboots:
+		s.Held = heldForTime
+	default:
+		s.Held, s.HeldFor = "", ""
 	}
 	return s.Held != ""
 }
@@ -237,6 +246,11 @@ func (a *agent) follow(ctx context.Context) error {
 		case <-timer:
 			check = a.tryCheck(ctx)
 			timer = a.checkTimer()
+		case <-a.holdTimer():
+			if !a.state.hold(time.Now()) {
+				slog.Info("the hold is over, checking the tag")
+				check = a.tryCheck(ctx)
+			}
 		case <-a.rebootTimer():
 			slog.Warn("the host did not reboot, checking again", "after", a.rebootGrace)
 			a.rebootAsked = time.Time{}

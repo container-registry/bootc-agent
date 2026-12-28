@@ -275,6 +275,49 @@ func TestHold(t *testing.T) {
 	}
 }
 
+func TestHoldForManyRebootsEnds(t *testing.T) {
+	// A good image, a bad one and the way back were 3 reboots, and the fix comes before the 30 minutes are over.
+	f := &fakeRunner{tag: manifestC, status: status(digestA, "", digestB, false)}
+	a := newAgent(t, f)
+	a.bootc.apply = true
+	first := time.Now().Add(300*time.Millisecond - rebootWindow)
+	a.state.Reboots = []time.Time{first, first.Add(time.Minute), first.Add(2 * time.Minute)}
+	a.state.Target, a.state.Rejected = move{To: digestB}, digestB
+	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	f.onCall = func(command string) {
+		if len(a.state.Reboots) != 0 && time.Since(first) < rebootWindow {
+			t.Error("moved before the time is over")
+		}
+		if command == rebootCall {
+			stop()
+		}
+	}
+	if err := a.follow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"bootc switch --quiet " + repo + "@" + digestC, rebootCall}; !slices.Equal(f.calls, want) {
+		t.Errorf("calls %q held %q, want the fix", f.calls, a.state.Held)
+	}
+}
+
+func TestHoldWithoutHealthyResultStays(t *testing.T) {
+	f := &fakeRunner{tag: manifestB, status: status(digestA, "", "", false)}
+	a := newAgent(t, f)
+	a.bootc.apply = true
+	old := time.Now().Add(-2 * rebootWindow)
+	a.state.Target, a.state.Unproven = move{To: digestB}, maxReboots
+	for range 2 {
+		a.state.Reboots = []time.Time{old, old, old}
+		if err := a.checkTag(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(f.calls) != 0 || a.state.Held == "" || a.holdTimer() != nil {
+		t.Errorf("calls %q held %q, want a hold that stays", f.calls, a.state.Held)
+	}
+}
+
 func TestFailedMoveIsNoReboot(t *testing.T) {
 	f := &fakeRunner{
 		tag: manifestB, status: status(digestA, "", "", false),
