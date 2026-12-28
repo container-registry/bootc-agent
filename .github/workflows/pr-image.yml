@@ -64,13 +64,14 @@ jobs:
           STACK_NUMBER: ${{ github.event.pull_request.stack.number || '' }}
           EVENT_ACTION: ${{ github.event.action }}
           # Only inputs the Dockerfile consumes: the root package it builds,
-          # the packages it can import, the module files and the pins. Extend
-          # when the image copies more than that.
+          # the packages it can import, the systemd unit it copies, the module
+          # files and the pins. Extend when the image copies more than that.
           IMAGE_INPUTS: |
             ^[^/]+\.go$
             ^cmd/
             ^internal/
             ^pkg/
+            ^systemd/
             ^go\.(mod|sum)$
             ^Dockerfile$
             ^versions\.env$
