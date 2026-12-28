@@ -27,6 +27,8 @@ func TestTagMovesDuringPull(t *testing.T) {
 			a := newAgent(t, f)
 			a.bootc.apply, a.lookupInterval, a.rebootGrace = true, time.Millisecond, time.Hour
 			a.state.Target, a.state.History = move{To: digestA}, []string{digestA}
+			readAfterPull := false
+			f.onLookup = func() { readAfterPull = readAfterPull || len(f.calls) == 1 }
 			f.onCall = func(command string) {
 				switch {
 				case command == drop:
@@ -46,6 +48,9 @@ func TestTagMovesDuringPull(t *testing.T) {
 			}
 			if !slices.Equal(f.calls, tt.wantCalls) {
 				t.Errorf("calls %q, want %q", f.calls, tt.wantCalls)
+			}
+			if !readAfterPull {
+				t.Error("the tag was not read between the pull and the next command")
 			}
 			got := savedState(t, a)
 			if check := got.Intent != nil && got.Intent.Check; check != tt.wantCheck {
