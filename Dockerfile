@@ -45,10 +45,12 @@ LABEL org.opencontainers.image.title="bootc-agent" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.vendor="8gears AG"
 
-COPY --from=builder /out/bootc-agent /bootc-agent
+# The paths of a host, so an image build can copy both files with COPY --from.
+COPY --from=builder /out/bootc-agent /usr/bin/bootc-agent
+COPY systemd/bootc-agent.service /usr/lib/systemd/system/bootc-agent.service
 
 # The distroless nonroot tag already runs as 65532. Stated explicitly so it
 # survives a base image change.
 USER 65532:65532
 
-ENTRYPOINT ["/bootc-agent"]
+ENTRYPOINT ["/usr/bin/bootc-agent"]
