@@ -23,11 +23,11 @@ Binary: `bin/bootc-agent`.
 As root, on a host that was booted from this image:
 
 ```bash
-bootc-agent -image registry.example.com/os/base:stable -dry-run
+./bin/bootc-agent -image registry.example.com/os/base:stable -dry-run
 ```
 
 `-dry-run` logs the bootc commands and changes nothing. `-apply` reboots into a new image at once.
-All settings: `bootc-agent -h`. How it behaves: [docs/how-it-works.md](docs/how-it-works.md).
+All settings: `./bin/bootc-agent -h`. How it behaves: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Development
 
