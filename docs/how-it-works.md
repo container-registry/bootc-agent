@@ -66,8 +66,10 @@ curl -H "Authorization: $SECRET" -d '{"repository":"os/base","tag":"stable"}' ht
 
 ## Requests to the Registry
 
-- A check is one `HEAD` for the tag. The manifest is read at the start of the agent and when the tag has moved.
+- A check is a `HEAD` for the tag. If the registry wants a new token: a token request and a second `HEAD`.
+- The manifest is read at the start of the agent and when the tag has moved.
 - The login goes only to the registry of the image, over https. Redirects are not followed.
+- With `BOOTC_AGENT_REGISTRY_HTTP=true` the login goes over http, in clear text. Use it only in a network you trust.
 - Token service on another host: no login is sent, the manifest is read with `skopeo` instead.
 - Any other `HEAD` problem: same, with one line in the journal.
 - Registry without TLS: set `BOOTC_AGENT_REGISTRY_HTTP=true`, and allow it in `registries.conf` for the pull.
