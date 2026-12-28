@@ -2,7 +2,7 @@
 
 Keeps a bootc machine on the image its registry tag points to. Checks the tag, updates, reboots, and rolls back if the new image fails its health check. No open ports needed.
 
-> Work in progress. No release yet. The binary only prints its version so far.
+> Work in progress. No release yet.
 
 ## Install
 
@@ -20,9 +20,14 @@ Binary: `bin/bootc-agent`.
 
 ## Usage
 
+As root, on a host that was booted from this image:
+
 ```bash
-./bin/bootc-agent -version
+./bin/bootc-agent -image registry.example.com/os/base:stable -dry-run
 ```
+
+`-dry-run` logs the bootc commands and changes nothing. `-apply` reboots into a new image at once.
+All settings: `./bin/bootc-agent -h`. How it behaves: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Development
 
