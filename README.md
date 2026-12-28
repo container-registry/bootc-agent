@@ -6,28 +6,58 @@ Keeps a bootc machine on the image its registry tag points to. Checks the tag, u
 
 ## Install
 
-No release yet. Build it yourself.
+The agent goes into the image of the host. It needs `bootc`, `skopeo` and `systemctl` there.
 
-Needs Go and [Task](https://taskfile.dev).
+No release yet, so build the agent image first:
 
 ```bash
 git clone https://github.com/container-registry/bootc-agent
 cd bootc-agent
-task build
+podman build -t localhost/bootc-agent .
 ```
 
-Binary: `bin/bootc-agent`.
+Settings, file `bootc-agent.env` next to your Containerfile:
+
+```ini
+BOOTC_AGENT_IMAGE=registry.example.com/os/base:stable
+BOOTC_AGENT_APPLY=true
+BOOTC_AGENT_HEALTH_CMD=systemctl is-active sshd
+```
+
+A webhook secret does not belong into the image. Then write the file on the host, `chmod 600`, and leave out its `COPY`.
+
+Your Containerfile:
+
+```dockerfile
+FROM quay.io/centos-bootc/centos-bootc:stream10
+COPY --from=localhost/bootc-agent /usr/bin/bootc-agent /usr/bin/
+COPY --from=localhost/bootc-agent /usr/lib/systemd/system/bootc-agent.service /usr/lib/systemd/system/
+COPY bootc-agent.env /etc/
+RUN systemctl enable bootc-agent
+```
+
+Build and push it, then boot a host from it:
+
+```bash
+podman build -t registry.example.com/os/base:stable .
+podman push registry.example.com/os/base:stable
+```
+
+A host that runs bootc already: `bootc switch --apply registry.example.com/os/base:stable`.
 
 ## Usage
 
-As root, on a host that was booted from this image:
+Push a new image to the tag. The host moves to it within 15 minutes and reboots.
+Health command fails for 5 minutes: the host goes back to the image before and leaves the bad one alone.
 
 ```bash
-./bin/bootc-agent -image registry.example.com/os/base:stable -dry-run
+journalctl -u bootc-agent -f    # what the agent does
+bootc status                    # what the host runs
+systemctl reload bootc-agent    # end a pause after a failed move
 ```
 
-`-dry-run` logs the bootc commands and changes nothing. `-apply` reboots into a new image at once.
-All settings: `./bin/bootc-agent -h`. How it behaves: [docs/how-it-works.md](docs/how-it-works.md).
+Without `BOOTC_AGENT_APPLY=true` the new image waits for the next reboot.
+All settings: [docs/settings.md](docs/settings.md). How it behaves: [docs/how-it-works.md](docs/how-it-works.md).
 
 A regular check is a `HEAD` request: in a registry that counts pulls, a manifest `GET` by tag counts as one, a `HEAD` does not.
 
