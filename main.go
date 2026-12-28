@@ -8,12 +8,18 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+)
+
+const (
+	secretEnv     = "BOOTC_AGENT_SECRET"
+	defaultListen = ":9180"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -24,6 +30,8 @@ const exitWrongSettings = 78
 
 type config struct {
 	image, healthCmd           string
+	listen, tlsCert, tlsKey    string
+	secret                     string
 	statePath                  string
 	healthTimeout              time.Duration
 	checkInterval, maxDelay    time.Duration
@@ -51,6 +59,9 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	}
 
 	f := flag.NewFlagSet("bootc-agent", flag.ContinueOnError)
+	f.StringVar(&c.listen, "listen", getenv("BOOTC_AGENT_LISTEN"), "listen address for webhooks, "+defaultListen+" if only "+secretEnv+" is set")
+	f.StringVar(&c.tlsCert, "tls-cert", getenv("BOOTC_AGENT_TLS_CERT"), "TLS certificate file for webhooks")
+	f.StringVar(&c.tlsKey, "tls-key", getenv("BOOTC_AGENT_TLS_KEY"), "TLS key file for webhooks")
 	f.StringVar(&c.image, "image", getenv("BOOTC_AGENT_IMAGE"), "image to follow: registry/repository:tag")
 	f.StringVar(&c.healthCmd, "health-cmd", getenv("BOOTC_AGENT_HEALTH_CMD"), "shell command that must pass after an update")
 	f.DurationVar(&c.healthTimeout, "health-timeout", envDuration("BOOTC_AGENT_HEALTH_TIMEOUT", "5m"), "how long the health command may keep failing")
@@ -68,6 +79,13 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	if f.NArg() > 0 {
 		envErr = errors.Join(envErr, fmt.Errorf("unexpected argument %q, a boolean flag needs the form -flag=false", f.Arg(0)))
 	}
+	c.secret = getenv(secretEnv)
+	if c.secret == "" && (c.listen != "" || c.tlsCert != "" || c.tlsKey != "") {
+		envErr = errors.Join(envErr, errors.New("a listener needs "+secretEnv))
+	}
+	if (c.tlsCert == "") != (c.tlsKey == "") {
+		envErr = errors.Join(envErr, errors.New("tls-cert and tls-key go together"))
+	}
 	if c.checkInterval <= 0 {
 		envErr = errors.Join(envErr, errors.New("check-interval must be more than 0"))
 	}
@@ -83,7 +101,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	return c, envErr
 }
 
-// summary is what the start line shows, without the text of the health command.
+// summary is what the start line shows, without the secret and the text of the health command.
 func (c config) summary() []any {
 	healthCmd := "set"
 	if c.healthCmd == "" {
@@ -93,8 +111,12 @@ func (c config) summary() []any {
 	if c.pullStallTimeout == 0 {
 		stall = "off"
 	}
+	address := cmp.Or(c.listen, defaultListen)
+	if c.secret == "" {
+		address = "off"
+	}
 	return []any{
-		"version", version, "image", c.image, "apply", c.apply, "dry_run", c.dryRun,
+		"version", version, "webhook_address", address, "image", c.image, "apply", c.apply, "dry_run", c.dryRun,
 		"health_cmd", healthCmd, "health_timeout", c.healthTimeout.String(), "check_interval", c.checkInterval.String(), "max_delay", c.maxDelay.String(),
 		"pull_stall_timeout", stall,
 	}
@@ -133,7 +155,33 @@ func run(ctx context.Context, c config, release <-chan os.Signal) error {
 	a.loadState()
 
 	slog.Info("started", c.summary()...)
-	return a.follow(ctx)
+	// Without a secret no port is opened and only the timer reads the tag.
+	if c.secret == "" {
+		return a.follow(ctx)
+	}
+	wake := make(chan struct{}, 1)
+	a.wake = wake
+	srv := &http.Server{
+		Addr:              cmp.Or(c.listen, defaultListen),
+		Handler:           webhookHandler(c.secret, img, wake),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+	}
+	defer srv.Close()
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	go func() {
+		if c.tlsCert != "" {
+			stop(srv.ListenAndServeTLS(c.tlsCert, c.tlsKey))
+			return
+		}
+		stop(srv.ListenAndServe())
+	}()
+	err = a.follow(ctx)
+	if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) {
+		return fmt.Errorf("webhook listener: %w", cause)
+	}
+	return err
 }
 
 func main() {
@@ -141,6 +189,8 @@ func main() {
 	if errors.Is(err, flag.ErrHelp) {
 		return
 	}
+	// Child processes do not need the secret.
+	_ = os.Unsetenv(secretEnv)
 	if c.version {
 		fmt.Println(version)
 		return
