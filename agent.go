@@ -321,7 +321,8 @@ func (a *agent) tryCheck(ctx context.Context) <-chan time.Time {
 	if err == nil || ctx.Err() != nil {
 		return nil
 	}
-	slog.Warn("tag check failed, trying again", "after", a.lookupInterval, "error", err)
+	// The regular check can come first.
+	slog.Warn("tag check failed, trying again", "after", min(a.lookupInterval, a.checkInterval), "error", err)
 	return time.After(a.lookupInterval)
 }
 
