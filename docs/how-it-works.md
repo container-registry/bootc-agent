@@ -18,7 +18,7 @@ The agent runs as root on the host. It needs `bootc`, `skopeo` and `systemctl`, 
 - `BOOTC_AGENT_HEALTH_CMD` runs after the boot into a new image. No command: every image counts as healthy.
 - May fail for up to `BOOTC_AGENT_HEALTH_TIMEOUT` (default `5m`). Then the host goes back to the image before. No such image on the host: it stays and waits for another one.
 - Host goes down during the check: the check runs again after the boot. No result in 3 boots counts as failed.
-- A failed image is remembered. It is not tried again until the tag has moved to another image.
+- A failed image is remembered. It is not tried again until the tag has moved to another image. A reload of the service (`kill -USR1`) gives it no new try.
 - That is why this agent exists: bootc's own update timer does not know a failed image and can undo a rollback, see `bootc-rollback(8)`.
 - Tag moved back to an image it had before, and that did not fail here: no health check for it. Else two bad images would swap forever.
 - An image that does not boot far enough to start the agent needs another tool, for example greenboot.

@@ -469,3 +469,13 @@ func TestTagIsReadOnATimer(t *testing.T) {
 		})
 	}
 }
+
+func TestRetryLineShowsTheRealWait(t *testing.T) {
+	a := newAgent(t, &fakeRunner{status: status(digestA, "", "", false)})
+	a.checkInterval, a.lookupInterval = time.Millisecond, time.Hour
+	out := captureLog(t)
+	a.tryCheck(t.Context())
+	if !strings.Contains(out.String(), "after=1ms") {
+		t.Errorf("log %q, want the shorter check interval", out)
+	}
+}

@@ -65,14 +65,20 @@ func TestStartLine(t *testing.T) {
 
 func TestParseImage(t *testing.T) {
 	for ref, want := range map[string]image{
-		"registry.example.com:8443/os/team/base:stable": {"registry.example.com:8443", "os/team/base", "stable"},
-		"registry.example.com/base:stable":              {"registry.example.com", "base", "stable"},
+		"registry.example.com:8443/os/team/base:stable":    {"registry.example.com:8443", "os/team/base", "stable"},
+		"registry.example.com/base:stable":                 {"registry.example.com", "base", "stable"},
+		"Registry-1.example.com/o-s/te__am/ba.se_1:Stable": {"Registry-1.example.com", "o-s/te__am/ba.se_1", "Stable"},
+		"h/" + strings.Repeat("a", 253) + ":a":             {"h", strings.Repeat("a", 253), "a"},
 	} {
 		if got, err := parseImage(ref); err != nil || got != want {
 			t.Errorf("%s: got %+v, %v", ref, got, err)
 		}
 	}
-	for _, bad := range []string{"", "base:stable", "registry.example.com/os/base", "h/os/base@" + digestA, "h/os/base:a:b", "h/os:5000/base:a", "h/os/base:-a"} {
+	for _, bad := range []string{
+		"", "base:stable", "registry.example.com/os/base", "h/os/base@" + digestA, "h/os/base:a:b", "h/os:5000/base:a", "h/os/base:-a", "h/OS/base:a", "h//base:a",
+		"h/os/base/:a", "h/os/-base:a", "h/os/ba___se:a", "h/os/b se:a", "h_x!/base:a", "-h/base:a", "h..x/base:a", "h:port/base:a", "h:/base:a", "https://h/base:a",
+		"h/" + strings.Repeat("a", 254) + ":a",
+	} {
 		if _, err := parseImage(bad); err == nil {
 			t.Errorf("%q: want an error", bad)
 		}
