@@ -41,6 +41,7 @@ var (
 )
 
 const (
+	maxName   = 255
 	hostLabel = `[[:alnum:]]([[:alnum:]-]*[[:alnum:]])?`
 	pathPart  = `[a-z\d]+((\.|_|__|-+)[a-z\d]+)*`
 )
@@ -51,7 +52,11 @@ func parseImage(ref string) (image, error) {
 	if !hostPattern.MatchString(registry) || !pathPattern.MatchString(repository) || !tagPattern.MatchString(tag) {
 		return image{}, fmt.Errorf("image %q: want registry/repository:tag", ref)
 	}
-	return image{Registry: registry, Repository: repository, Tag: tag}, nil
+	img := image{Registry: registry, Repository: repository, Tag: tag}
+	if len(img.name()) > maxName {
+		return image{}, fmt.Errorf("image %q: the name has more than %d characters", ref, maxName)
+	}
+	return img, nil
 }
 
 func (i image) name() string { return i.Registry + "/" + i.Repository }
