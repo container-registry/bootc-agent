@@ -1,0 +1,20 @@
+[Unit]
+Description=Keep this host on the image its registry tag points to
+Documentation=https://github.com/container-registry/bootc-agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# Without the file the agent itself reports what is missing.
+EnvironmentFile=-/etc/bootc-agent.env
+ExecStart=/usr/bin/bootc-agent
+# Ends a pause after a failed move and a stop at the reboot limit.
+ExecReload=/bin/kill -USR1 $MAINPID
+StateDirectory=bootc-agent
+Restart=on-failure
+RestartSec=10
+# Wrong settings stay wrong. A crash has another exit code.
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=multi-user.target
