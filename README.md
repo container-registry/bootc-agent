@@ -29,7 +29,7 @@ As root, on a host that was booted from this image:
 `-dry-run` logs the bootc commands and changes nothing. `-apply` reboots into a new image at once.
 All settings: `./bin/bootc-agent -h`. How it behaves: [docs/how-it-works.md](docs/how-it-works.md).
 
-A check is a `HEAD` request: in a registry that counts pulls, a manifest `GET` by tag counts as one, a `HEAD` does not.
+A regular check is a `HEAD` request: in a registry that counts pulls, a manifest `GET` by tag counts as one, a `HEAD` does not.
 
 ## Development
 
