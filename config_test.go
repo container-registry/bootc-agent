@@ -20,6 +20,8 @@ func TestConfigMistakes(t *testing.T) {
 		{"good", []string{"-apply=false", "-check-interval", "1m", "-health-timeout", "1m"}, "", ""},
 		{"value after a boolean flag", []string{"-apply", "false", "-dry-run"}, "", `"false"`},
 		{"stray argument at the end", []string{"-apply", "now"}, "", `"now"`},
+		{"listener without a secret", []string{"-listen", ":9180"}, "", "listener"},
+		{"certificate without a secret", []string{"-tls-cert", "a", "-tls-key", "b"}, "", "listener"},
 		{"no interval", []string{"-check-interval=0"}, "", "check-interval"},
 		{"timeout 0", nil, "0", "health-timeout"},
 		{"negative delay", []string{"-max-delay=-1s"}, "", "max-delay"},
@@ -43,10 +45,10 @@ func TestStartLine(t *testing.T) {
 		want   []string
 	}{
 		{
-			config{apply: true, healthCmd: "curl -u admin:pw localhost", healthTimeout: 5 * time.Minute, checkInterval: 15 * time.Minute, maxDelay: time.Hour, pullStallTimeout: 5 * time.Minute},
-			[]string{"apply=true", "health_cmd=set", "health_timeout=5m0s", "check_interval=15m0s", "max_delay=1h0m0s", "pull_stall_timeout=5m0s"},
+			config{apply: true, healthCmd: "curl -u admin:pw localhost", healthTimeout: 5 * time.Minute, checkInterval: 15 * time.Minute, maxDelay: time.Hour, pullStallTimeout: 5 * time.Minute, secret: "s3cret"},
+			[]string{"webhook_address=:9180", "apply=true", "health_cmd=set", "health_timeout=5m0s", "check_interval=15m0s", "max_delay=1h0m0s", "pull_stall_timeout=5m0s"},
 		},
-		{config{healthTimeout: time.Minute}, []string{"apply=false", `health_cmd="not set"`, "health_timeout=1m0s", "max_delay=0s", "pull_stall_timeout=off"}},
+		{config{healthTimeout: time.Minute}, []string{"webhook_address=off", "apply=false", `health_cmd="not set"`, "health_timeout=1m0s", "max_delay=0s", "pull_stall_timeout=off"}},
 	} {
 		var out bytes.Buffer
 		slog.New(slog.NewTextHandler(&out, nil)).Info("started", tt.config.summary()...)
@@ -55,7 +57,7 @@ func TestStartLine(t *testing.T) {
 				t.Errorf("%s has no %s", out.String(), want)
 			}
 		}
-		if strings.Contains(out.String(), "admin:pw") {
+		if strings.Contains(out.String(), "s3cret") || strings.Contains(out.String(), "admin:pw") {
 			t.Errorf("%s shows a secret", out.String())
 		}
 	}

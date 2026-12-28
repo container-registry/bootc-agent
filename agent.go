@@ -158,7 +158,9 @@ type agent struct {
 	bootID string
 	// release delivers a local request to end the hold.
 	release <-chan os.Signal
-	state   state
+	// wake delivers a request to check the tag now, nil without a webhook.
+	wake  <-chan struct{}
+	state state
 }
 
 // loadState starts empty if the file cannot be used, since an agent that exits would leave the host without updates.
@@ -262,6 +264,8 @@ func (a *agent) follow(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-check:
+			check = a.tryCheck(ctx)
+		case <-a.wake:
 			check = a.tryCheck(ctx)
 		case <-retry:
 			check = a.tryCheck(ctx)

@@ -50,3 +50,15 @@ The agent runs as root on the host. It needs `bootc`, `skopeo` and `systemctl`, 
 - The tag is read again after each wait, so a bad image can still be stopped.
 - A host on a failed image does not wait.
 - No guarantee that hosts never reboot together. Use several tags for that.
+
+## Webhook
+
+- Optional. No `BOOTC_AGENT_SECRET`: no listener, no open port.
+- With a secret: listens on `:9180`, or on `BOOTC_AGENT_LISTEN`. TLS with `BOOTC_AGENT_TLS_CERT` and `BOOTC_AGENT_TLS_KEY`.
+- Request: `POST /webhook`, `Authorization: <secret>`, any JSON that names the repository and the tag.
+- Means only "check now". The tag in the registry decides what happens.
+- A failed image is not tried again because of a webhook.
+
+```bash
+curl -H "Authorization: $SECRET" -d '{"repository":"os/base","tag":"stable"}' http://host.example.com:9180/webhook
+```
