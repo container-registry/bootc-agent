@@ -58,6 +58,10 @@ func (r execRunner) Run(ctx context.Context, name string, args ...string) ([]byt
 		// The command itself succeeded, only a child kept the output open.
 		err = nil
 	}
+	if err == nil && errors.Is(context.Cause(ctx), errStalled) {
+		// A command that was being killed is not trusted, even with exit code 0.
+		err = errors.New("ended while it was stopped")
+	}
 	if err != nil {
 		if cmd.Process != nil {
 			_ = killGroup(cmd)

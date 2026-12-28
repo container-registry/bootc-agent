@@ -126,6 +126,14 @@ func TestStalledCommandIsEnded(t *testing.T) {
 	}
 }
 
+func TestStallCountsAlsoAfterExitZero(t *testing.T) {
+	// The shell ends well at once, its child hangs and keeps the output open.
+	_, err := execRunner{stallTimeout: time.Second}.Run(t.Context(), "/bin/sh", "-c", "sleep 30 & true")
+	if !errors.Is(err, errStalled) {
+		t.Errorf("err = %v, want a stall that counts as failed", err)
+	}
+}
+
 func TestMovingCommandIsLeftAlone(t *testing.T) {
 	for _, mode := range []string{"slow", "busy"} {
 		t.Run(mode, func(t *testing.T) {
