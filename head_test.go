@@ -171,3 +171,39 @@ func TestLoginOfTheImage(t *testing.T) {
 		}
 	}
 }
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestLoginGoesOnlyToTheRegistry(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "auth.json")
+	if err := os.WriteFile(file, []byte(`{"auths":{"registry.example.com":{"auth":"a"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		realm string
+		plain bool
+		want  string
+	}{
+		{"https://registry.example.com/token", false, "registry.example.com"},
+		{"https://registry.example.com:443/token", false, "registry.example.com:443"},
+		{"https://registry.example.com:8443/token", false, ""},
+		{"http://registry.example.com/token", false, ""},
+		{"http://registry.example.com/token", true, "registry.example.com"},
+		// Port 443 is another server than the registry on port 80.
+		{"https://registry.example.com/token", true, ""},
+		{"http://registry.example.com:443/token", true, ""},
+	} {
+		h := newHeadReader(image{Registry: "registry.example.com", Repository: "os/base", Tag: "stable"}, tt.plain)
+		h.authFile = func() string { return file }
+		got := ""
+		h.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+			got = r.URL.Host
+			return nil, http.ErrServerClosed
+		})
+		if _, err := h.newToken(t.Context(), `Bearer realm="`+tt.realm+`"`); err == nil || got != tt.want {
+			t.Errorf("realm %s, registry without TLS %t: login sent to %q, want %q (%v)", tt.realm, tt.plain, got, tt.want, err)
+		}
+	}
+}

@@ -44,6 +44,13 @@ func newHeadReader(img image, plainHTTP bool) *headReader {
 	}
 }
 
+func (h *headReader) scheme() string {
+	if h.plainHTTP {
+		return "http"
+	}
+	return "https"
+}
+
 func (h *headReader) digest(ctx context.Context) (string, error) {
 	digest, challenge, err := h.head(ctx)
 	if !errors.Is(err, errUnauthorized) {
@@ -58,11 +65,7 @@ func (h *headReader) digest(ctx context.Context) (string, error) {
 }
 
 func (h *headReader) head(ctx context.Context) (digest, challenge string, err error) {
-	scheme := "https"
-	if h.plainHTTP {
-		scheme = "http"
-	}
-	target := url.URL{Scheme: scheme, Host: h.image.Registry, Path: "/v2/" + h.image.Repository + "/manifests/" + h.image.Tag}
+	target := url.URL{Scheme: h.scheme(), Host: h.image.Registry, Path: "/v2/" + h.image.Repository + "/manifests/" + h.image.Tag}
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, target.String(), nil)
 	if err != nil {
 		return "", "", err
@@ -103,8 +106,9 @@ func (h *headReader) newToken(ctx context.Context, challenge string) (string, er
 	if err != nil {
 		return "", errors.New("the realm is not a URL")
 	}
-	if realm.Scheme != "https" && (!h.plainHTTP || realm.Scheme != "http") {
-		return "", fmt.Errorf("the realm does not use https, its scheme is %q", realm.Scheme)
+	// Another scheme can mean another port, so another server.
+	if realm.Scheme != h.scheme() {
+		return "", fmt.Errorf("the realm does not use %s like the registry, its scheme is %q", h.scheme(), realm.Scheme)
 	}
 	if !strings.EqualFold(hostPort(realm.Host, realm.Scheme), hostPort(h.image.Registry, realm.Scheme)) {
 		return "", fmt.Errorf("the realm is on another host, %q", realm.Host)
