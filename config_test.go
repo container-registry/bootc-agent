@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -59,5 +61,18 @@ func TestParseConfig(t *testing.T) {
 	env["BOOTC_AGENT_APPLY"] = "maybe"
 	if _, err := parseConfig(nil, func(k string) string { return env[k] }); err == nil {
 		t.Error("want an error for a bad boolean")
+	}
+}
+
+func TestWrongImageIsAWrongSetting(t *testing.T) {
+	if os.Getenv("BOOTC_AGENT_TEST_MAIN") != "" {
+		os.Args = os.Args[:1]
+		main()
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestWrongImageIsAWrongSetting$")
+	cmd.Env = append(os.Environ(), "BOOTC_AGENT_TEST_MAIN=1", "BOOTC_AGENT_IMAGE=registry.example.com/os/base")
+	if out, err := cmd.CombinedOutput(); cmd.ProcessState.ExitCode() != 2 {
+		t.Errorf("err = %v, want exit code 2, which is not started again:\n%s", err, out)
 	}
 }

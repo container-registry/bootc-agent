@@ -92,6 +92,9 @@ func main() {
 		fmt.Println(version)
 		return
 	}
+	if err == nil {
+		_, err = parseImage(c.image)
+	}
 	if err != nil {
 		slog.Error("wrong settings", "error", err)
 		os.Exit(2)
