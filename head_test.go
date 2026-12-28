@@ -123,7 +123,6 @@ func TestHeadFailureReadsTheManifest(t *testing.T) {
 		setup func(r *fakeRegistry, h *headReader)
 		want  string
 	}{
-		{"realm on another host", func(r *fakeRegistry, _ *headReader) { r.realm = other.URL + "/service/token" }, "another host"},
 		{"realm without TLS", func(r *fakeRegistry, _ *headReader) { r.realm = plainOther.URL + "/service/token" }, "https"},
 		{"redirect", func(r *fakeRegistry, _ *headReader) { r.redirect = other.URL + "/v2/os/base/manifests/stable" }, "307"},
 		{"wrong login", func(_ *fakeRegistry, h *headReader) { h.authFile = func() string { return "" } }, "401"},
@@ -153,6 +152,40 @@ func TestHeadFailureReadsTheManifest(t *testing.T) {
 	}
 }
 
+func TestTokenServiceOnAnotherHost(t *testing.T) {
+	const head = "HEAD /v2/os/base/manifests/stable"
+	r, tokens := newRegistry(t, false), newRegistry(t, false)
+	r.realm = tokens.URL + "/service/token"
+	a, reads := headAgent(t, r, false)
+	for range 2 {
+		if want, err := a.readTag(t.Context()); err != nil || want.digest != digestA {
+			t.Fatalf("digest %s err %v", want.digest, err)
+		}
+	}
+	if *reads != 1 || !slices.Equal(tokens.requests, []string{"GET /service/token Basic"}) || !slices.Equal(r.requests, []string{head, head + " Bearer", head + " Bearer"}) {
+		t.Errorf("%d reads of the manifest, token service %q, registry %q, want one token and no read", *reads, tokens.requests, r.requests)
+	}
+
+	// A token service that refuses the login must not stop the updates.
+	a.head.token, a.head.authFile = "", func() string { return "" }
+	if want, err := a.readTag(t.Context()); err != nil || want.digest != digestA || *reads != 2 {
+		t.Errorf("digest %s err %v, %d reads, want the manifest read instead", want.digest, err, *reads)
+	}
+}
+
+func TestDockerHubHost(t *testing.T) {
+	h := newHeadReader(image{Registry: "docker.io", Repository: "os/base", Tag: "stable"}, false)
+	h.authFile = func() string { return "" }
+	got := ""
+	h.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		got = r.URL.Host
+		return nil, http.ErrServerClosed
+	})
+	if _, err := h.digest(t.Context()); err == nil || got != "registry-1.docker.io" {
+		t.Errorf("asked %q (%v), want the registry of Docker Hub", got, err)
+	}
+}
+
 func TestLoginOfTheImage(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "auth.json")
 	h := newHeadReader(image{Registry: "h:8443", Repository: "os/base", Tag: "stable"}, false)
@@ -176,7 +209,7 @@ type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestLoginGoesOnlyToTheRegistry(t *testing.T) {
+func TestWhereTheLoginGoes(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "auth.json")
 	if err := os.WriteFile(file, []byte(`{"auths":{"registry.example.com":{"auth":"a"}}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -188,12 +221,15 @@ func TestLoginGoesOnlyToTheRegistry(t *testing.T) {
 	}{
 		{"https://registry.example.com/token", false, "registry.example.com"},
 		{"https://registry.example.com:443/token", false, "registry.example.com:443"},
-		{"https://registry.example.com:8443/token", false, ""},
+		{"https://registry.example.com:8443/token", false, "registry.example.com:8443"},
+		{"https://auth.example.com/token", false, "auth.example.com"},
 		{"http://registry.example.com/token", false, ""},
+		{"http://auth.example.com/token", false, ""},
 		{"http://registry.example.com/token", true, "registry.example.com"},
 		// Port 443 is another server than the registry on port 80.
 		{"https://registry.example.com/token", true, ""},
 		{"http://registry.example.com:443/token", true, ""},
+		{"http://auth.example.com/token", true, ""},
 	} {
 		h := newHeadReader(image{Registry: "registry.example.com", Repository: "os/base", Tag: "stable"}, tt.plain)
 		h.authFile = func() string { return file }

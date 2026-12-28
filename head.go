@@ -65,7 +65,12 @@ func (h *headReader) digest(ctx context.Context) (string, error) {
 }
 
 func (h *headReader) head(ctx context.Context) (digest, challenge string, err error) {
-	target := url.URL{Scheme: h.scheme(), Host: h.image.Registry, Path: "/v2/" + h.image.Repository + "/manifests/" + h.image.Tag}
+	host := h.image.Registry
+	if host == "docker.io" {
+		// This name serves no images.
+		host = "registry-1.docker.io"
+	}
+	target := url.URL{Scheme: h.scheme(), Host: host, Path: "/v2/" + h.image.Repository + "/manifests/" + h.image.Tag}
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, target.String(), nil)
 	if err != nil {
 		return "", "", err
@@ -92,7 +97,7 @@ func (h *headReader) head(ctx context.Context) (digest, challenge string, err er
 	return digest, "", nil
 }
 
-// newToken asks the realm of the challenge for a token. The login goes there, so the realm has to be the registry itself.
+// newToken asks the realm of the challenge for a token. The login goes there. Many registries have it on another host.
 func (h *headReader) newToken(ctx context.Context, challenge string) (string, error) {
 	kind, rest, _ := strings.Cut(challenge, " ")
 	if !strings.EqualFold(kind, "Bearer") {
@@ -106,11 +111,11 @@ func (h *headReader) newToken(ctx context.Context, challenge string) (string, er
 	if err != nil {
 		return "", errors.New("the realm is not a URL")
 	}
-	// Another scheme can mean another port, so another server.
 	if realm.Scheme != h.scheme() {
 		return "", fmt.Errorf("the realm does not use %s like the registry, its scheme is %q", h.scheme(), realm.Scheme)
 	}
-	if !strings.EqualFold(hostPort(realm.Host, realm.Scheme), hostPort(h.image.Registry, realm.Scheme)) {
+	// Without TLS anybody on the way can name another realm.
+	if h.plainHTTP && !strings.EqualFold(hostPort(realm.Host, realm.Scheme), hostPort(h.image.Registry, realm.Scheme)) {
 		return "", fmt.Errorf("the realm is on another host, %q", realm.Host)
 	}
 	query := realm.Query()
@@ -134,7 +139,7 @@ func (h *headReader) newToken(ctx context.Context, challenge string) (string, er
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("the registry answered %s", resp.Status)
+		return "", fmt.Errorf("the token service answered %s", resp.Status)
 	}
 	var answer struct {
 		Token       string `json:"token"`
