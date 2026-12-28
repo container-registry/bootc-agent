@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -15,10 +16,13 @@ type image struct {
 	Tag        string
 }
 
+// tagPattern is what a registry allows as a tag.
+var tagPattern = regexp.MustCompile(`^\w[\w.-]{0,127}$`)
+
 func parseImage(ref string) (image, error) {
 	registry, rest, _ := strings.Cut(ref, "/")
 	repository, tag, _ := strings.Cut(rest, ":")
-	if registry == "" || repository == "" || tag == "" || strings.ContainsAny(ref, "@ ") {
+	if registry == "" || repository == "" || !tagPattern.MatchString(tag) || strings.ContainsAny(ref, "@ ") {
 		return image{}, fmt.Errorf("image %q: want registry/repository:tag", ref)
 	}
 	return image{Registry: registry, Repository: repository, Tag: tag}, nil

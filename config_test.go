@@ -35,7 +35,7 @@ func TestParseImage(t *testing.T) {
 			t.Errorf("%s: got %+v, %v", ref, got, err)
 		}
 	}
-	for _, bad := range []string{"", "base:stable", "registry.example.com/os/base", "h/os/base@" + digestA} {
+	for _, bad := range []string{"", "base:stable", "registry.example.com/os/base", "h/os/base@" + digestA, "h/os/base:a:b", "h/os:5000/base:a", "h/os/base:-a"} {
 		if _, err := parseImage(bad); err == nil {
 			t.Errorf("%q: want an error", bad)
 		}
