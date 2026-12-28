@@ -24,7 +24,7 @@ BOOTC_AGENT_APPLY=true
 BOOTC_AGENT_HEALTH_CMD=systemctl is-active sshd
 ```
 
-A webhook secret does not belong into the image. Then write the file on the host, `chmod 600`, and leave out its `COPY`.
+A webhook secret (`BOOTC_AGENT_SECRET`) does not belong in the image. In that case leave out the `COPY` of the settings file and write all settings on the host to `/etc/bootc-agent.env`, `chmod 600`. The service does not start without that file: after writing it, run `systemctl restart bootc-agent`.
 
 Your Containerfile:
 
