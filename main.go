@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -22,7 +23,9 @@ var version = "dev"
 const exitWrongSettings = 78
 
 type config struct {
-	image                      string
+	image, healthCmd           string
+	statePath                  string
+	healthTimeout              time.Duration
 	checkInterval              time.Duration
 	apply, dryRun, enforceSigs bool
 	version                    bool
@@ -48,7 +51,10 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 
 	f := flag.NewFlagSet("bootc-agent", flag.ContinueOnError)
 	f.StringVar(&c.image, "image", getenv("BOOTC_AGENT_IMAGE"), "image to follow: registry/repository:tag")
+	f.StringVar(&c.healthCmd, "health-cmd", getenv("BOOTC_AGENT_HEALTH_CMD"), "shell command that must pass after an update")
+	f.DurationVar(&c.healthTimeout, "health-timeout", envDuration("BOOTC_AGENT_HEALTH_TIMEOUT", "5m"), "how long the health command may keep failing")
 	f.DurationVar(&c.checkInterval, "check-interval", envDuration("BOOTC_AGENT_CHECK_INTERVAL", "15m"), "how often to read the tag")
+	f.StringVar(&c.statePath, "state", cmp.Or(getenv("BOOTC_AGENT_STATE"), "/var/lib/bootc-agent/state.json"), "state file")
 	f.BoolVar(&c.apply, "apply", envBool("BOOTC_AGENT_APPLY"), "reboot into the new image at once")
 	f.BoolVar(&c.dryRun, "dry-run", envBool("BOOTC_AGENT_DRY_RUN"), "log bootc changes instead of running them")
 	f.BoolVar(&c.enforceSigs, "enforce-sigpolicy", envBool("BOOTC_AGENT_ENFORCE_SIGPOLICY"), "require a signature policy on switch")
@@ -62,15 +68,34 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	if c.checkInterval <= 0 {
 		envErr = errors.Join(envErr, errors.New("check-interval must be more than 0"))
 	}
+	if c.healthTimeout <= 0 {
+		envErr = errors.Join(envErr, errors.New("health-timeout must be more than 0"))
+	}
 	return c, envErr
 }
 
-// summary is what the start line shows.
+// summary is what the start line shows, without the text of the health command.
 func (c config) summary() []any {
-	return []any{"version", version, "image", c.image, "apply", c.apply, "dry_run", c.dryRun, "check_interval", c.checkInterval.String()}
+	healthCmd := "set"
+	if c.healthCmd == "" {
+		healthCmd = "not set"
+	}
+	return []any{
+		"version", version, "image", c.image, "apply", c.apply, "dry_run", c.dryRun,
+		"health_cmd", healthCmd, "health_timeout", c.healthTimeout.String(), "check_interval", c.checkInterval.String(),
+	}
 }
 
-func run(ctx context.Context, c config) error {
+// readBootID returns "" if the kernel does not tell, then each start of the agent counts as a boot.
+func readBootID() string {
+	id, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		slog.Warn("read the boot id", "error", err)
+	}
+	return strings.TrimSpace(string(id))
+}
+
+func run(ctx context.Context, c config, release <-chan os.Signal) error {
 	img, err := parseImage(c.image)
 	if err != nil {
 		return err
@@ -79,9 +104,18 @@ func run(ctx context.Context, c config) error {
 		image:          img,
 		bootc:          &bootc{run: execRunner{}, apply: c.apply, dryRun: c.dryRun, enforceSigpolicy: c.enforceSigs},
 		run:            execRunner{},
+		healthCmd:      c.healthCmd,
+		healthTimeout:  c.healthTimeout,
+		healthInterval: 10 * time.Second,
 		lookupInterval: 30 * time.Second,
 		checkInterval:  c.checkInterval,
+		rebootGrace:    10 * time.Minute,
+		statePath:      c.statePath,
+		bootID:         readBootID(),
+		release:        release,
 	}
+	a.loadState()
+
 	slog.Info("started", c.summary()...)
 	return a.follow(ctx)
 }
@@ -104,7 +138,10 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	err = run(ctx, c)
+	// One waiting request is enough, more would do the same.
+	release := make(chan os.Signal, 1)
+	signal.Notify(release, syscall.SIGUSR1)
+	err = run(ctx, c, release)
 	if err != nil {
 		slog.Error("bootc-agent stopped", "error", err)
 		os.Exit(1)
