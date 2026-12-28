@@ -5,15 +5,16 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-EnvironmentFile=/etc/bootc-agent.env
+# Without the file the agent itself reports what is missing.
+EnvironmentFile=-/etc/bootc-agent.env
 ExecStart=/usr/bin/bootc-agent
 # Ends a pause after a failed move and a stop at the reboot limit.
 ExecReload=/bin/kill -USR1 $MAINPID
 StateDirectory=bootc-agent
 Restart=on-failure
 RestartSec=10
-# Wrong settings stay wrong.
-RestartPreventExitStatus=2
+# Wrong settings stay wrong. A crash has another exit code.
+RestartPreventExitStatus=78
 
 [Install]
 WantedBy=multi-user.target
