@@ -33,13 +33,22 @@ type image struct {
 	Tag        string
 }
 
-// tagPattern is what a registry allows as a tag.
-var tagPattern = regexp.MustCompile(`^\w[\w.-]{0,127}$`)
+// The patterns follow the grammar for image references that skopeo uses.
+var (
+	hostPattern = regexp.MustCompile(`^` + hostLabel + `(\.` + hostLabel + `)*(:\d+)?$`)
+	pathPattern = regexp.MustCompile(`^` + pathPart + `(/` + pathPart + `)*$`)
+	tagPattern  = regexp.MustCompile(`^\w[\w.-]{0,127}$`)
+)
+
+const (
+	hostLabel = `[[:alnum:]]([[:alnum:]-]*[[:alnum:]])?`
+	pathPart  = `[a-z\d]+((\.|_|__|-+)[a-z\d]+)*`
+)
 
 func parseImage(ref string) (image, error) {
 	registry, rest, _ := strings.Cut(ref, "/")
 	repository, tag, _ := strings.Cut(rest, ":")
-	if registry == "" || repository == "" || !tagPattern.MatchString(tag) || strings.ContainsAny(ref, "@ ") {
+	if !hostPattern.MatchString(registry) || !pathPattern.MatchString(repository) || !tagPattern.MatchString(tag) {
 		return image{}, fmt.Errorf("image %q: want registry/repository:tag", ref)
 	}
 	return image{Registry: registry, Repository: repository, Tag: tag}, nil
