@@ -12,3 +12,26 @@ The agent runs as root on the host. It needs `bootc`, `skopeo` and `systemctl`, 
 - Failed check, for example registry down: nothing moves. Next try after 30 seconds, or sooner with a shorter check interval.
 - Login: the file bootc uses, for example `/etc/ostree/auth.json`.
 - With `BOOTC_AGENT_APPLY=true` a `bootc switch` or `bootc rollback` by hand within the same repository is undone. Stop the agent for such work.
+
+## Health Check
+
+- `BOOTC_AGENT_HEALTH_CMD` runs after the boot into a new image. No command: every image counts as healthy.
+- May fail for up to `BOOTC_AGENT_HEALTH_TIMEOUT` (default `5m`). Then the host goes back to the image before. No such image on the host: it stays and waits for another one.
+- Host goes down during the check: the check runs again after the boot. No result in 3 boots counts as failed.
+- A failed image is remembered. It is not tried again until the tag has moved to another image.
+- That is why this agent exists: bootc's own update timer does not know a failed image and can undo a rollback, see `bootc-rollback(8)`.
+- Tag moved back to an image it had before, and that did not fail here: no health check for it. Else two bad images would swap forever.
+- An image that does not boot far enough to start the agent needs another tool, for example greenboot.
+
+## Reboot Limit
+
+- 3 own reboots in 30 minutes: the agent waits until the 30 minutes are over, then checks the tag at once.
+- 3 for one image without a healthy result: the agent waits until the tag moves.
+- Both end early when the tag moves to another image that has not failed here, or after `kill -USR1` to the agent.
+- Leaving a failed image is always allowed.
+
+## State
+
+- `/var/lib/bootc-agent/state.json`: what should boot next, the last result, the failed image, the hold.
+- Not readable: moved aside as `state.json.unreadable-<time>` if possible. The agent starts fresh and no longer knows the failed image.
+- Not writable: a healthy host is not moved.

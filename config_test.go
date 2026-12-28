@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"log/slog"
 	"os"
 	"os/exec"
 	"strings"
@@ -12,19 +14,48 @@ func TestConfigMistakes(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
 		args    []string
+		timeout string
 		wantErr string
 	}{
-		{"good", []string{"-apply=false", "-check-interval", "1m"}, ""},
-		{"value after a boolean flag", []string{"-apply", "false", "-dry-run"}, `"false"`},
-		{"stray argument at the end", []string{"-apply", "now"}, `"now"`},
-		{"no interval", []string{"-check-interval=0"}, "check-interval"},
+		{"good", []string{"-apply=false", "-check-interval", "1m", "-health-timeout", "1m"}, "", ""},
+		{"value after a boolean flag", []string{"-apply", "false", "-dry-run"}, "", `"false"`},
+		{"stray argument at the end", []string{"-apply", "now"}, "", `"now"`},
+		{"no interval", []string{"-check-interval=0"}, "", "check-interval"},
+		{"timeout 0", nil, "0", "health-timeout"},
+		{"negative timeout", nil, "-5m", "health-timeout"},
+		{"negative timeout flag", []string{"-health-timeout=-1s"}, "", "health-timeout"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := parseConfig(tt.args, func(string) string { return "" })
+			env := map[string]string{"BOOTC_AGENT_HEALTH_TIMEOUT": tt.timeout}
+			_, err := parseConfig(tt.args, func(k string) string { return env[k] })
 			if (err != nil) != (tt.wantErr != "") || err != nil && !strings.Contains(err.Error(), tt.wantErr) {
 				t.Errorf("err = %v, want %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestStartLine(t *testing.T) {
+	for _, tt := range []struct {
+		config config
+		want   []string
+	}{
+		{
+			config{apply: true, healthCmd: "curl -u admin:pw localhost", healthTimeout: 5 * time.Minute, checkInterval: 15 * time.Minute},
+			[]string{"apply=true", "health_cmd=set", "health_timeout=5m0s", "check_interval=15m0s"},
+		},
+		{config{healthTimeout: time.Minute}, []string{"apply=false", `health_cmd="not set"`, "health_timeout=1m0s"}},
+	} {
+		var out bytes.Buffer
+		slog.New(slog.NewTextHandler(&out, nil)).Info("started", tt.config.summary()...)
+		for _, want := range tt.want {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%s has no %s", out.String(), want)
+			}
+		}
+		if strings.Contains(out.String(), "admin:pw") {
+			t.Errorf("%s shows a secret", out.String())
+		}
 	}
 }
 
