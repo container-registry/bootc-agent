@@ -34,7 +34,7 @@ func TestStagedImageIsFinished(t *testing.T) {
 		f.onCall = func(string) { f.status = staged }
 		moveTag(t, a, digestB)
 		checked(t, a, 0)
-		f.fail = nil
+		f.fail, a.state.Retry = nil, nil
 		if err := a.checkTag(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -63,8 +63,8 @@ func TestStagedImageIsFinished(t *testing.T) {
 		f.status, f.fail = staged, map[string]error{rebootCall: errors.New("no bus")}
 		moveTag(t, a, digestB)
 		checked(t, a, 0)
-		if a.state.Last.Action != "failed" {
-			t.Errorf("last %+v, want a failed move", a.state.Last)
+		if a.state.Retry == nil || a.state.Last.Action != "failed" {
+			t.Errorf("retry %+v last %+v, want another try", a.state.Retry, a.state.Last)
 		}
 	})
 
@@ -158,6 +158,7 @@ func TestQueuedHealthRollbackIsFinished(t *testing.T) {
 		if err := a.settle(t.Context()); err != nil {
 			t.Fatal(err)
 		}
+		a.state.Retry.At = time.Time{}
 		if err := a.checkTag(t.Context()); err != nil {
 			t.Fatal(err)
 		}

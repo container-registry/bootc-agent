@@ -421,22 +421,27 @@ func TestTagIsReadOnATimer(t *testing.T) {
 	for _, tt := range []struct {
 		name, first, then, held string
 		interval                time.Duration
+		pullFails               bool
 		wantCall, wantHeld      string
 	}{
-		{"moved tag", manifestA, manifestB, "", time.Millisecond, digestB, ""},
-		{"held, same tag", manifestB, manifestB, held, time.Millisecond, "", held},
-		{"held, moved tag", manifestB, manifestC, held, time.Millisecond, digestC, ""},
+		{"moved tag", manifestA, manifestB, "", time.Millisecond, false, digestB, ""},
+		{"held, same tag", manifestB, manifestB, held, time.Millisecond, false, "", held},
+		{"held, moved tag", manifestB, manifestC, held, time.Millisecond, false, digestC, ""},
+		{"failed move keeps its pause", manifestB, manifestB, "", time.Millisecond, true, digestB, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := &fakeRunner{tag: tt.first, status: status(digestA, "", "", false)}
+			if tt.pullFails {
+				f.fail = map[string]error{"bootc switch": errors.New("pull failed")}
+			}
 			a := newAgent(t, f)
-			a.bootc.apply, a.checkInterval, a.lookupInterval = true, tt.interval, time.Hour
+			a.bootc.apply, a.checkInterval, a.retryInterval, a.lookupInterval = true, tt.interval, time.Hour, time.Hour
 			if tt.held != "" {
 				a.state.Held, a.state.HeldFor, a.state.Target = tt.held, digestB, move{To: digestB}
 			}
 			f.onCall = func(command string) {
-				if _, digest, ok := strings.Cut(command, "@"); ok {
+				if _, digest, ok := strings.Cut(command, "@"); ok && !tt.pullFails {
 					f.status = status(digestA, strings.Fields(digest)[0], "", false)
 				}
 			}
@@ -453,7 +458,10 @@ func TestTagIsReadOnATimer(t *testing.T) {
 			}
 			var want []string
 			if tt.wantCall != "" {
-				want = []string{"bootc switch --quiet " + repo + "@" + tt.wantCall, rebootCall}
+				want = []string{"bootc switch --quiet " + repo + "@" + tt.wantCall}
+				if !tt.pullFails {
+					want = append(want, rebootCall)
+				}
 			}
 			if !slices.Equal(f.calls, want) || a.state.Held != tt.wantHeld {
 				t.Errorf("calls %q held %q, want %q %q", f.calls, a.state.Held, want, tt.wantHeld)

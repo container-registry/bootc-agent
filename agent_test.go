@@ -110,10 +110,14 @@ func newAgent(t *testing.T, f *fakeRunner) *agent {
 		t.Fatal(err)
 	}
 	return &agent{
-		image: img, bootc: &bootc{run: f}, run: f,
+		image: img, bootc: &bootc{run: f, pull: f}, run: f,
 		healthCmd: "check", healthTimeout: 20 * time.Millisecond, healthInterval: time.Millisecond, checkInterval: time.Hour,
 		statePath: filepath.Join(t.TempDir(), "state.json"),
 	}
+}
+
+func failingPull(status, tag string) *fakeRunner {
+	return &fakeRunner{status: status, tag: tag, fail: map[string]error{"bootc switch": errors.New("pull failed")}}
 }
 
 func savedState(t *testing.T, a *agent) state {

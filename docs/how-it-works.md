@@ -35,3 +35,17 @@ The agent runs as root on the host. It needs `bootc`, `skopeo` and `systemctl`, 
 - `/var/lib/bootc-agent/state.json`: what should boot next, the last result, the failed image, the hold.
 - Not readable: moved aside as `state.json.unreadable-<time>` if possible. The agent starts fresh and no longer knows the failed image.
 - Not writable: a healthy host is not moved.
+
+## Failed and Hung Pulls
+
+- A failed move is tried again after 1, 2, 4 minutes and so on, at most 30 minutes apart. `kill -USR1` tries at once.
+- A pull without progress for `BOOTC_AGENT_PULL_STALL_TIMEOUT` (default `5m`, `0` is off) is ended and counts as failed.
+- Progress: 64 KiB read or written, a process that starts or ends, CPU work, or a wait for the disk.
+- The tag is read again after the pull. Moved away: no reboot into the pulled image.
+
+## Many Hosts on One Tag
+
+- `BOOTC_AGENT_MAX_DELAY` (default `0`, off): random wait up to this long before the pull and again before the reboot.
+- The tag is read again after each wait, so a bad image can still be stopped.
+- A host on a failed image does not wait.
+- No guarantee that hosts never reboot together. Use several tags for that.

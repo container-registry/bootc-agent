@@ -23,6 +23,9 @@ const (
 	rebootWindow = 30 * time.Minute
 )
 
+// errTagMoved stops a move whose image is no longer on the tag.
+var errTagMoved = errors.New("the tag moved to another image")
+
 // image is the tag the host follows, for example registry.example.com/os/base:stable.
 type image struct {
 	Registry   string
@@ -97,6 +100,8 @@ type state struct {
 	Held string `json:"held,omitempty"`
 	// HeldFor is the image that caused the hold, so it cannot end the hold itself.
 	HeldFor string `json:"held_for,omitempty"`
+	// Retry is the last move if it failed.
+	Retry *retry `json:"retry,omitempty"`
 	// History are the images the tag had, oldest first, without those it was rolled back from.
 	History []string `json:"history,omitempty"`
 }
@@ -138,11 +143,17 @@ type agent struct {
 	lookupInterval time.Duration
 	// checkInterval is the time between two reads of the tag.
 	checkInterval time.Duration
+	// retryInterval is the pause after the first failed move.
+	retryInterval time.Duration
 	// rebootGrace is how long a requested reboot may take before it is requested again.
 	rebootGrace time.Duration
+	// maxDelay is the longest random pause before a pull and before a reboot, 0 for none.
+	maxDelay time.Duration
 	// rebootAsked is set while a requested reboot has not happened yet.
 	rebootAsked time.Time
-	statePath   string
+	// recheck asks for a check of the tag soon, because it moved during a pull.
+	recheck   bool
+	statePath string
 	// bootID differs after each boot, so a restart of the agent is no reset of the machine.
 	bootID string
 	// release delivers a local request to end the hold.
@@ -238,10 +249,21 @@ func (a *agent) follow(ctx context.Context) error {
 	check := a.tryCheck(ctx)
 	timer := a.checkTimer()
 	for {
+		if check == nil && a.recheck {
+			check = time.After(a.lookupInterval)
+		}
+		a.recheck = false
+		// A planned check also covers a retry that is due.
+		var retry <-chan time.Time
+		if check == nil {
+			retry = a.retryTimer()
+		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-check:
+			check = a.tryCheck(ctx)
+		case <-retry:
 			check = a.tryCheck(ctx)
 		case <-timer:
 			check = a.tryCheck(ctx)
@@ -259,6 +281,9 @@ func (a *agent) follow(ctx context.Context) error {
 			slog.Info("released, checking the tag", "held", a.state.Held)
 			a.state.endHold()
 			a.rebootAsked = time.Time{}
+			if a.state.Retry != nil {
+				a.state.Retry.At = time.Time{}
+			}
 			// The release has to survive a restart while the registry does not answer.
 			if err := a.saveState(); err != nil {
 				slog.Error("save state", "error", err)
@@ -270,7 +295,7 @@ func (a *agent) follow(ctx context.Context) error {
 
 // checkTimer returns the time for the next regular check.
 func (a *agent) checkTimer() <-chan time.Time {
-	return time.After(a.checkInterval)
+	return time.After(jitter(a.checkInterval))
 }
 
 // tryCheck returns the time for the next try, or nil if none is needed.
@@ -314,12 +339,17 @@ func (a *agent) followTag(ctx context.Context, st hostStatus, want tagged) error
 	}
 	if want.digest == a.state.Rejected {
 		slog.Warn("the tag points to an image that failed here, waiting until it moves", "digest", want.digest)
-		a.leaveUnhealthy(ctx, st)
+		if a.onUnhealthy(st) {
+			a.leaveUnhealthy(ctx, st)
+		} else {
+			a.state.Retry = nil
+		}
 		return a.saveState()
 	}
 	a.state.Rejected = ""
 	if want.has(st.next()) && !a.rebootMissing(st, want.digest) {
 		slog.Info("the host follows the tag", "digest", want.digest)
+		a.state.Retry = nil
 		// A roll back to the booted image also ends a health check that failed or is still due.
 		if i := a.state.Intent; i != nil && (!st.next().is(i.Digest) || a.state.Target.RollBack && st.Booted.is(want.digest)) {
 			a.state.Intent = nil
@@ -327,8 +357,15 @@ func (a *agent) followTag(ctx context.Context, st hostStatus, want tagged) error
 		return a.saveState()
 	}
 	target := a.state.Target
+	if r := a.state.Retry; r != nil && r.Digest == want.digest {
+		if wait := r.wait(); wait > 0 {
+			slog.Info("the failed move is not due yet", "digest", r.Digest, "tries", r.Tries, "after", wait.Round(time.Second))
+			return a.saveState()
+		}
+		slog.Info("trying the failed move again", "digest", r.Digest, "tries", r.Tries)
+	}
 	action, err := a.moveTo(ctx, st, target)
-	a.report(target.To, action, err)
+	a.finish(target, action, err)
 	return nil
 }
 
@@ -354,7 +391,7 @@ func (a *agent) moveTo(ctx context.Context, st hostStatus, target move) (string,
 	// A second `bootc rollback` cancels a queued one, so the booted image stays.
 	leaving := a.onUnhealthy(st)
 	rollback := func(ctx context.Context) error {
-		return a.rebootInto(ctx, leaving, a.bootc.rollback)
+		return a.rebootInto(ctx, target.To, leaving, false, a.bootc.rollback)
 	}
 	if st.Staged == nil && st.RollbackQueued && st.Booted.is(target.To) {
 		return a.change(ctx, "rolled_back", want, rollback)
@@ -367,16 +404,25 @@ func (a *agent) moveTo(ctx context.Context, st hostStatus, target move) (string,
 		return a.change(ctx, "rolled_back", want, rollback)
 	}
 	return a.change(ctx, "switched", want, func(ctx context.Context) error {
+		if err := a.pause(ctx, "pull", target.To, leaving, false); err != nil {
+			return err
+		}
 		if err := a.bootc.switchTo(ctx, a.image.name()+"@"+target.To); err != nil || !a.bootc.apply {
 			return err
 		}
-		return a.rebootInto(ctx, leaving, a.bootc.reboot)
+		return a.rebootInto(ctx, target.To, leaving, true, a.bootc.reboot)
 	})
 }
 
-// rebootInto runs the command that reboots into the image and counts that reboot.
-func (a *agent) rebootInto(ctx context.Context, leaving bool, command func(context.Context) error) error {
-	if !a.bootc.apply || a.bootc.dryRun {
+// rebootInto runs the command that reboots into the image, unless the tag moved away during a delay or the pull.
+func (a *agent) rebootInto(ctx context.Context, digest string, leaving, pulled bool, command func(context.Context) error) error {
+	if !a.bootc.apply {
+		return command(ctx)
+	}
+	if err := a.pause(ctx, "reboot", digest, leaving, pulled); err != nil {
+		return err
+	}
+	if a.bootc.dryRun {
 		return command(ctx)
 	}
 	undo := a.state.countReboot()
@@ -392,6 +438,21 @@ func (a *agent) rebootInto(ctx context.Context, leaving bool, command func(conte
 	}
 	a.rebootAsked = time.Now()
 	return err
+}
+
+// stillOnTag returns errTagMoved if the tag shows another image. A tag that cannot be read does not stop the move.
+func (a *agent) stillOnTag(ctx context.Context, digest string) error {
+	want, err := readManifest(ctx, a.run, a.image)
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		slog.Warn("the tag could not be read again, going on", "digest", digest, "error", err)
+	case want.digest != digest:
+		slog.Warn("the tag moved in the meantime, this image is dropped", "digest", digest, "tag", want.digest)
+		return errTagMoved
+	}
+	return nil
 }
 
 // unstage drops the staged image and then checks that the next boot uses the target.
@@ -423,7 +484,7 @@ func (a *agent) unstage(ctx context.Context, st hostStatus, target move, want in
 		return action, nil
 	}
 	return a.change(ctx, action, want, func(ctx context.Context) error {
-		return a.rebootInto(ctx, leaving, a.bootc.reboot)
+		return a.rebootInto(ctx, target.To, leaving, false, a.bootc.reboot)
 	})
 }
 
@@ -464,6 +525,10 @@ func (a *agent) change(ctx context.Context, action string, want intent, command 
 		// If only the reboot failed, the image can still boot later and needs its health check then.
 		if st, statusErr := a.bootc.status(ctx); statusErr != nil || !a.waitsForBoot(st, want.Digest) {
 			a.state.Intent = previous
+		}
+		if errors.Is(err, errTagMoved) {
+			a.recheck = true
+			return "superseded", nil
 		}
 		return "failed", err
 	}
@@ -534,7 +599,7 @@ func (a *agent) verify(ctx context.Context, st hostStatus, digest string) error 
 		return ctx.Err()
 	}
 	if healthErr == nil {
-		a.state.Intent, a.state.Unproven = nil, 0
+		a.state.Intent, a.state.Retry, a.state.Unproven = nil, nil, 0
 		a.state.accept(digest)
 		a.report(digest, "healthy", nil)
 		return nil

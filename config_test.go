@@ -22,6 +22,8 @@ func TestConfigMistakes(t *testing.T) {
 		{"stray argument at the end", []string{"-apply", "now"}, "", `"now"`},
 		{"no interval", []string{"-check-interval=0"}, "", "check-interval"},
 		{"timeout 0", nil, "0", "health-timeout"},
+		{"negative delay", []string{"-max-delay=-1s"}, "", "max-delay"},
+		{"negative stall timeout", []string{"-pull-stall-timeout=-1s"}, "", "pull-stall-timeout"},
 		{"negative timeout", nil, "-5m", "health-timeout"},
 		{"negative timeout flag", []string{"-health-timeout=-1s"}, "", "health-timeout"},
 	} {
@@ -41,10 +43,10 @@ func TestStartLine(t *testing.T) {
 		want   []string
 	}{
 		{
-			config{apply: true, healthCmd: "curl -u admin:pw localhost", healthTimeout: 5 * time.Minute, checkInterval: 15 * time.Minute},
-			[]string{"apply=true", "health_cmd=set", "health_timeout=5m0s", "check_interval=15m0s"},
+			config{apply: true, healthCmd: "curl -u admin:pw localhost", healthTimeout: 5 * time.Minute, checkInterval: 15 * time.Minute, maxDelay: time.Hour, pullStallTimeout: 5 * time.Minute},
+			[]string{"apply=true", "health_cmd=set", "health_timeout=5m0s", "check_interval=15m0s", "max_delay=1h0m0s", "pull_stall_timeout=5m0s"},
 		},
-		{config{healthTimeout: time.Minute}, []string{"apply=false", `health_cmd="not set"`, "health_timeout=1m0s"}},
+		{config{healthTimeout: time.Minute}, []string{"apply=false", `health_cmd="not set"`, "health_timeout=1m0s", "max_delay=0s", "pull_stall_timeout=off"}},
 	} {
 		var out bytes.Buffer
 		slog.New(slog.NewTextHandler(&out, nil)).Info("started", tt.config.summary()...)

@@ -25,9 +25,14 @@ type runner interface {
 	Run(ctx context.Context, name string, args ...string) ([]byte, error)
 }
 
-type execRunner struct{}
+type execRunner struct {
+	// stallTimeout ends a command that makes no progress for this long, 0 for never.
+	stallTimeout time.Duration
+}
 
-func (execRunner) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+func (r execRunner) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	cmd := exec.CommandContext(ctx, name, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -35,7 +40,20 @@ func (execRunner) Run(ctx context.Context, name string, args ...string) ([]byte,
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return killGroup(cmd) }
 	cmd.WaitDelay = killDelay
-	err := cmd.Run()
+	err := cmd.Start()
+	if err == nil {
+		if r.stallTimeout > 0 {
+			go watchStall(ctx, cmd.Process.Pid, r.stallTimeout, func(pids []int) {
+				slog.Warn("no progress, ending the command", "command", cmd.String(), "after", r.stallTimeout)
+				cancel(errStalled)
+				// A child can have left the process group.
+				for _, pid := range pids {
+					_ = syscall.Kill(pid, syscall.SIGKILL)
+				}
+			})
+		}
+		err = cmd.Wait()
+	}
 	if errors.Is(err, exec.ErrWaitDelay) {
 		// The command itself succeeded, only a child kept the output open.
 		err = nil
@@ -46,6 +64,9 @@ func (execRunner) Run(ctx context.Context, name string, args ...string) ([]byte,
 		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			err = fmt.Errorf("timed out: %w", err)
+		}
+		if errors.Is(context.Cause(ctx), errStalled) {
+			err = fmt.Errorf("%w for %s: %w", errStalled, r.stallTimeout, err)
 		}
 		return nil, fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(stderr.String()))
 	}
@@ -108,7 +129,9 @@ func (s hostStatus) next() *deployment {
 }
 
 type bootc struct {
-	run              runner
+	run runner
+	// pull runs the command that downloads an image.
+	pull             runner
 	apply            bool
 	dryRun           bool
 	enforceSigpolicy bool
@@ -133,13 +156,13 @@ func (b *bootc) status(ctx context.Context) (hostStatus, error) {
 	return host.Status, nil
 }
 
-// switchTo only stages the image, the reboot is a step of its own.
+// switchTo only stages the image, since the tag is read once more before the reboot.
 func (b *bootc) switchTo(ctx context.Context, ref string) error {
 	args := []string{"switch", "--quiet"}
 	if b.enforceSigpolicy {
 		args = append(args, "--enforce-container-sigpolicy")
 	}
-	return b.exec(ctx, "bootc", append(args, ref)...)
+	return b.execWith(ctx, b.pull, "bootc", append(args, ref)...)
 }
 
 func (b *bootc) rollback(ctx context.Context) error {
@@ -168,6 +191,10 @@ func (b *bootc) change(ctx context.Context, args ...string) error {
 }
 
 func (b *bootc) exec(ctx context.Context, name string, args ...string) error {
+	return b.execWith(ctx, b.run, name, args...)
+}
+
+func (b *bootc) execWith(ctx context.Context, run runner, name string, args ...string) error {
 	command := name + " " + strings.Join(args, " ")
 	if b.dryRun {
 		slog.Info("dry run, command skipped", "command", command)
@@ -176,6 +203,6 @@ func (b *bootc) exec(ctx context.Context, name string, args ...string) error {
 	slog.Info("running", "command", command)
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	_, err := b.run.Run(ctx, name, args...)
+	_, err := run.Run(ctx, name, args...)
 	return err
 }
