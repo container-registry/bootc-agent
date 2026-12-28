@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 func TestLookupNeedsManifest(t *testing.T) {
 	part := func(name string) string { return `"` + name + `":[{"digest":"` + digestA + `"}]` }
@@ -32,8 +36,19 @@ func TestLookupNeedsManifest(t *testing.T) {
 		{"empty index", `{"schemaVersion":2,"manifests":[]}`, true},
 		{"index without digests", `{"schemaVersion":2,"manifests":[{}]}`, true},
 	} {
-		if _, err := readManifest(t.Context(), &fakeRunner{tag: tt.answer}, image{"h", "os/base", "stable"}); (err != nil) != tt.wantErr {
+		got, err := readManifest(t.Context(), &fakeRunner{tag: tt.answer}, image{"h", "os/base", "stable"})
+		if (err != nil) != tt.wantErr {
 			t.Errorf("%s: err = %v, want an error: %t", tt.name, err, tt.wantErr)
+		}
+		if tt.wantErr {
+			continue
+		}
+		var images []string
+		if strings.Contains(tt.answer, `"manifests"`) {
+			images = []string{digestA}
+		}
+		if got.digest != digestOf(tt.answer) || !slices.Equal(got.images, images) {
+			t.Errorf("%s: got %+v, want digest %s and images %q", tt.name, got, digestOf(tt.answer), images)
 		}
 	}
 }
