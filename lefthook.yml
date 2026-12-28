@@ -2,6 +2,9 @@
 # caught before it costs a CI round trip. Install with `task setup`.
 # Skip once with `LEFTHOOK=0 git commit ...`.
 
+# The hooks run the version pinned in versions.env, not a lefthook from PATH.
+lefthook: go run "github.com/evilmartians/lefthook/v2@$(grep '^LEFTHOOK_VERSION=' versions.env | cut -d= -f2)"
+
 pre-commit:
   parallel: true
   commands:

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Repository consistency checks.
 
-Every check here exists because the corresponding mistake actually shipped in
-this template at some point. They are cheap, dependency-free, and run both in
-CI (hygiene.yml) and locally (`task lint:repo`).
+Every check here guards against a mistake that is easy to make and hard to see.
+They are cheap, dependency-free, and run both in CI (hygiene.yml) and locally
+(`task lint:repo`).
 
-A project that adopts the template can delete any individual check function and
-its entry in CHECKS; nothing else depends on them.
+Any check function can be deleted with its entry in CHECKS; nothing else depends
+on it.
 """
 
 from __future__ import annotations
@@ -19,13 +19,6 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-# Files that would legitimately still contain placeholder markers after
-# adoption because they document the mechanism itself. Empty on purpose:
-# bootstrap deletes CHECKLIST.md, and nothing else explains placeholders in
-# prose any more. Add a path here only with a reason.
-PLACEHOLDER_DOCS: set[str] = set()
-
-PLACEHOLDER_RE = re.compile(r"\{\{[A-Z][A-Z0-9_]*\}\}")
 SKIP_DIRS = {".git", "node_modules", "dist", "bin", ".task", "vendor",
              "vulnerability-check"}
 KNOWN_SUFFIXES = {".md", ".yml", ".yaml", ".json", ".toml", ".sh", ".go", ".env",
@@ -50,9 +43,8 @@ def _rel(path: pathlib.Path) -> str:
 def check_yaml_loads(errors: list[str]) -> None:
     """Every YAML file must fully construct, not merely tokenize.
 
-    yamllint parses the event stream and accepts things PyYAML cannot build.
-    An unquoted `url: {{DOCS_URL}}` is a flow mapping used as a mapping key:
-    it lints clean and GitHub then rejects the file.
+    yamllint parses the event stream and accepts things PyYAML cannot build:
+    such a file lints clean and GitHub then rejects it.
     """
     try:
         import yaml
@@ -61,10 +53,6 @@ def check_yaml_loads(errors: list[str]) -> None:
         return
 
     for path in _files(".yml", ".yaml"):
-        # Helm templates are Go templates that only become YAML when rendered;
-        # chart-ci.yml renders and lints them.
-        if path.is_relative_to(ROOT / "deploy/chart/templates"):
-            continue
         try:
             yaml.safe_load(path.read_text(encoding="utf-8"))
         except Exception as exc:  # noqa: BLE001 - report whatever the loader raises
@@ -331,15 +319,6 @@ def check_pr_target_never_checks_out(errors: list[str]) -> None:
                     )
 
 
-# Markers bootstrap is supposed to consume. Written as split literals so this
-# file never matches its own patterns.
-MARKER_RES = (
-    re.compile(r"<!--\s*template-only:(?:start|end)\s*-->"),
-    re.compile(r"<!--\s*(?:if:[A-Z_]+|endif)\s*-->"),
-    re.compile(r"^\s*#\s*(?:if:[A-Z_]+|endif)\s*$", re.M),
-)
-
-
 # Leading bytes of the executable formats a build is likely to leave behind.
 BINARY_MAGIC = (
     b"\x7fELF",          # ELF
@@ -387,8 +366,7 @@ def check_no_committed_binaries(errors: list[str]) -> None:
     """No compiled executable may be tracked.
 
     `go build ./...` writes a binary named after the package directory into the
-    working directory, and `git add -A` then commits it. It happened in this
-    repository, and a template that ships one hands it to every adopter.
+    working directory, and `git add -A` then commits it.
     """
     try:
         tracked = subprocess.run(
@@ -412,42 +390,6 @@ def check_no_committed_binaries(errors: list[str]) -> None:
             errors.append(f"{rel}: a compiled executable is committed ({size} bytes)")
 
 
-def check_bootstrap_left_nothing_behind(errors: list[str]) -> None:
-    """After bootstrap, no placeholder and no bootstrap marker may survive.
-
-    In the template repository itself everything still holds placeholders, so
-    the check is a no-op until the CHECKLIST.md marker file is gone.
-    """
-    if (ROOT / "CHECKLIST.md").exists():
-        return  # still an unadopted template
-
-    # The same set bootstrap rewrites. Scanning less means a malformed adopted
-    # repository passes validation.
-    extra = {"Dockerfile", "LICENSE", "NOTICE", "CODEOWNERS", "go.mod", ".gitignore"}
-    candidates = [
-        path for path in _files()
-        if path.suffix in {".md", ".yml", ".yaml", ".json", ".toml", ".txt", ".env", ".go", ".py"}
-        or path.name in extra
-    ]
-
-    for path in candidates:
-        rel = _rel(path)
-        if rel in PLACEHOLDER_DOCS:
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
-
-        found = sorted(set(PLACEHOLDER_RE.findall(text)))
-        if found:
-            errors.append(f"{rel}: unreplaced placeholder(s): {', '.join(found)}")
-
-        for pattern in MARKER_RES:
-            for match in pattern.findall(text):
-                errors.append(f"{rel}: bootstrap marker left behind: {match.strip()!r}")
-
-
 CHECKS = (
     check_yaml_loads,
     check_json_loads,
@@ -459,7 +401,6 @@ CHECKS = (
     check_action_pins_agree,
     check_issue_template_config,
     check_local_workflow_calls_resolve,
-    check_bootstrap_left_nothing_behind,
     check_no_committed_binaries,
     check_base_image_pin_matches,
 )

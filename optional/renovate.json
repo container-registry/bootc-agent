@@ -51,7 +51,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Tool pins in versions.env, annotated with a renovate comment. extractVersion= handles tags that carry more than the version, such as helm-v1.2.3",
+      "description": "Tool pins in versions.env, annotated with a renovate comment. extractVersion= handles tags that carry more than the version",
       "managerFilePatterns": [
         "/(^|/)versions\\.env$/"
       ],

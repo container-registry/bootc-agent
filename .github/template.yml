@@ -1,0 +1,6 @@
+# Created from container-registry/oss-project-template.
+# Kept so it is possible to ask which repositories carry which version
+# of the template, and which still carry a defect fixed upstream.
+template_repository: container-registry/oss-project-template
+template_commit: 72cb22d57441b96cbfd4e3ea86aafe5491e801e1
+bootstrapped_for: container-registry/bootc-agent

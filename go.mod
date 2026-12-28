@@ -1,3 +1,3 @@
-module github.com/container-registry/oss-project-template
+module github.com/container-registry/bootc-agent
 
-go 1.26.6
+go 1.27.5

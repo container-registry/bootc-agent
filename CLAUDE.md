@@ -1,6 +1,6 @@
-# {{REPO_NAME}}
+# bootc-agent
 
-{{REPO_DESCRIPTION}}
+Keeps a bootc machine on the image its registry tag points to. Checks the tag, updates, reboots, and rolls back if the new image fails its health check. No open ports needed.
 
 ## Commands
 
@@ -24,11 +24,6 @@ Never inline a build or test command into a workflow. Add it to `Taskfile.yml` a
 - `feat:` and `fix:` pull requests end the description with a `## Release Notes` section: notes when users
   are affected, otherwise `N/A`; a breaking (`!`) pull request always needs notes. At most 550 rendered characters, no headings, no alert boxes. It is shown
   under the pull request's entry in the release; criteria in `CONTRIBUTING.md`, "Release Notes".
-<!-- pack:chart:start -->
-- Two release lines: the app (`vX.Y.Z`) and the chart in `deploy/chart` (`chart-vX.Y.Z`), each with its own
-  config in `.release-please/`, changelog and release PR. Scope chart-only changes `(chart)` and keep them
-  inside `deploy/chart`; `task helm:ci` is the chart's whole gate.
-<!-- pack:chart:end -->
 - Do not hand-edit `CHANGELOG.md`, and never push a `v*` tag by hand. release-please owns both.
 
 ## Things that will waste your time if you do not know them
@@ -36,7 +31,7 @@ Never inline a build or test command into a workflow. Add it to `Taskfile.yml` a
 - **Every GitHub Action must be pinned to a full 40-character SHA with a `# vX.Y.Z` comment.** A gate in
   `hygiene.yml` fails the build otherwise.
 - **A `pull_request_target` workflow must never check out the pull request.** `repo-lint` fails the build if one
-  does. Three workflows use that trigger and say why in their headers.
+  does. Four workflows use that trigger and say why in their headers.
 - **`.github/settings.yml` is applied to the live repository** on push to main. Treat it as production.
 - **Never require a path-filtered workflow as a status check.** It does not report on a pull request that misses
   its filter and the check waits forever. Require the aggregate `required-checks` context.

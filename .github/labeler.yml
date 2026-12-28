@@ -14,17 +14,9 @@ component/ci:
       - any-glob-to-any-file:
           - '.github/**/*'
           - 'Taskfile.yml'
-          - 'taskfile/**'
           - 'lefthook.yml'
 
 # Dependencies
-component/chart:
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'deploy/chart/**'
-          - 'taskfile/helm.yml'
-          - 'taskfile/ct-lintconf.yaml'
-
 dependencies:
   - changed-files:
       - any-glob-to-any-file:
@@ -58,17 +50,3 @@ tests:
           - '**/*.spec.js'
           - '**/*.spec.ts'
           - 'tests/**/*'
-
-# Add your project-specific labels below
-# Example:
-#
-# component/api:
-#   - changed-files:
-#       - any-glob-to-any-file:
-#           - 'src/api/**/*'
-#
-# component/ui:
-#   - changed-files:
-#       - any-glob-to-any-file:
-#           - 'src/ui/**/*'
-#           - 'src/frontend/**/*'

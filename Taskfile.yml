@@ -10,29 +10,17 @@ set: [errexit, pipefail]
 
 dotenv: ['versions.env']
 
-# The Helm chart pack. Delete this block with the pack.
-includes:
-  helm:
-    taskfile: taskfile/helm.yml
-    dir: .
-
 vars:
   # The only definition of the platform set; publish-image.yml reads it back
   # rather than keeping a copy that could drift from what ships.
   IMAGE_PLATFORMS: linux/amd64,linux/arm64
-  RELEASE_BINARY: '{{.RELEASE_BINARY | default "app"}}'
+  RELEASE_BINARY: '{{.RELEASE_BINARY | default "bootc-agent"}}'
   RELEASE_DIST: '{{.RELEASE_DIST | default "dist"}}'
   RELEASE_PACKAGE: '{{.RELEASE_PACKAGE | default "."}}'
 
 tasks:
   default:
     cmds: [task --list]
-
-  bootstrap:
-    desc: Turn the template into a project (prompts, or pass flags - see --help)
-    interactive: true
-    cmds:
-      - python3 .github/scripts/bootstrap.py {{.CLI_ARGS}}
 
   check:
     # Deliberately not `image` or `vuln-check`: both need the network or a
@@ -150,9 +138,7 @@ tasks:
         done
         echo "All commits have DCO sign-off"
 
-  # --- Go pack -------------------------------------------------------------
-  # Every task below is skipped when there is no go.mod, so the Taskfile keeps
-  # working after the Go pack is deleted. Replace them for another language.
+  # --- Go ------------------------------------------------------------------
 
   build:
     desc: Build the project
@@ -410,6 +396,7 @@ tasks:
         fi
 
   release-assets:
+    # Linux only: bootc runs nowhere else.
     desc: Build the release binaries into dist/
     status: ['! test -f go.mod']
     cmds:
@@ -418,12 +405,6 @@ tasks:
         vars: {GOOS: linux, GOARCH: amd64}
       - task: _release-asset
         vars: {GOOS: linux, GOARCH: arm64}
-      - task: _release-asset
-        vars: {GOOS: darwin, GOARCH: amd64}
-      - task: _release-asset
-        vars: {GOOS: darwin, GOARCH: arm64}
-      - task: _release-asset
-        vars: {GOOS: windows, GOARCH: amd64, EXT: .exe}
       - task: release-checksums
 
   release-checksums:
@@ -458,7 +439,7 @@ tasks:
     cmd: >-
       go build -trimpath
       -ldflags="-s -w -X main.version=$(cat version.txt)"
-      -o "{{.RELEASE_DIST}}/{{.RELEASE_BINARY}}-{{.GOOS}}-{{.GOARCH}}{{.EXT}}"
+      -o "{{.RELEASE_DIST}}/{{.RELEASE_BINARY}}-{{.GOOS}}-{{.GOARCH}}"
       "{{.RELEASE_PACKAGE}}"
 
   # --- Setup ---------------------------------------------------------------
@@ -467,12 +448,12 @@ tasks:
     desc: Install the pinned tools and the git hooks
     deps: [install-tools]
     cmds:
-      - lefthook install
+      # `go run` with the version from versions.env, so a lefthook on PATH is never used.
+      - go run "github.com/evilmartians/lefthook/v2@${LEFTHOOK_VERSION}" install
 
   install-tools:
     desc: Install the CLI tools the checks need, at the pinned versions
     cmds:
-      - command -v lefthook >/dev/null || brew install lefthook || go install github.com/evilmartians/lefthook@latest
       - command -v node >/dev/null || brew install node
       - command -v yamllint >/dev/null || pip install "yamllint==${YAMLLINT_VERSION}"
       # repo-lint parses YAML; yamllint pulls PyYAML in, but not necessarily

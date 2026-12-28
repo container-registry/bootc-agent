@@ -6,9 +6,9 @@
 
 Report it privately, either way:
 
-- **GitHub** (preferred): [open a private security advisory](https://github.com/{{ORG_NAME}}/{{REPO_NAME}}/security/advisories/new).
+- **GitHub** (preferred): [open a private security advisory](https://github.com/container-registry/bootc-agent/security/advisories/new).
   This keeps the report, the discussion, the fix, and the eventual CVE in one place.
-- **Email**: {{SECURITY_EMAIL}}. Say so in the first message if you need an encrypted channel.
+- **Email**: security@8gears.com. Say so in the first message if you need an encrypted channel.
 
 Please include whatever you have:
 
@@ -66,8 +66,8 @@ Out of scope: vulnerabilities in dependencies with no exploitable path through t
 upstream), findings that require an already-compromised host, and issues that only affect an unsupported
 version.
 
-<!-- Replace this paragraph with anything specific to the project: components that intentionally accept
-     untrusted input, deployment assumptions the threat model depends on, or known accepted risks. -->
+The agent runs as root on the host and can reboot it. It trusts the registry it is told to follow: whoever can
+push to that tag controls the host.
 
 ## What We Publish With Each Release
 

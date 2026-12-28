@@ -1,15 +1,13 @@
 ---
 name: CI
 
-# What: Builds, tests, lints and vulnerability-scans the Go pack.
+# What: Builds, tests, lints and vulnerability-scans the Go code.
 # Fires on: pull request and push to main (skipping docs-only changes). vuln-check
 #   also runs weekly, because new advisories land against unchanged code.
 # Needs: nothing. Uses GITHUB_TOKEN only.
-# Safe to delete if: the project is not Go. It also no-ops on its own without go.mod.
+# Safe to delete if: never.
 #
-# Build and test gates for the Go pack. Delete this workflow along with
-# go.mod, main.go and the Go tasks if the project is not Go; the language
-# neutral gates live in hygiene.yml and keep working either way.
+# The language neutral gates live in hygiene.yml.
 
 on:
   pull_request:
@@ -296,13 +294,12 @@ jobs:
           load: true
           tags: ci-smoke:latest
 
-      # Deliberately does not depend on what the demo program prints, only
-      # that the image runs and does not run as root.
+      # -version needs no host and no settings, so it works in a plain container.
       - name: The image must run, and must not run as root
         if: steps.detect.outputs.docker == 'true'
         run: |
           set -euo pipefail
-          docker run --rm ci-smoke:latest >/dev/null
+          docker run --rm ci-smoke:latest -version
           user=$(docker inspect --format '{{.Config.User}}' ci-smoke:latest)
           echo "image user: '${user}'"
           case "$user" in

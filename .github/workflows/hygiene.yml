@@ -4,7 +4,7 @@ name: Hygiene
 # What: Language-neutral repository gates: workflow lint, workflow security, dependency review.
 # Fires on: every pull request and push to main.
 # Needs: nothing. zizmor's SARIF upload needs a public repo or Advanced Security, and skips otherwise.
-# Safe to delete if: never. This is the gate the rest of the template relies on.
+# Safe to delete if: never. This is the gate every pull request goes through.
 #
 # Language-specific build and test gates live in ci.yml.
 
@@ -140,21 +140,21 @@ jobs:
             while IFS= read -r line || [ -n "$line" ]; do
               # Anchor on the YAML key: a bare `*uses:*` glob also matches
               # shell text inside this very script.
-              printf '%s' "$line" | grep -qE '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]' || continue
+              grep -qE '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]' <<<"$line" || continue
               ref=$(printf '%s' "$line" | sed 's/.*uses:[[:space:]]*//' | awk '{print $1}')
               # Local composite actions carry no ref to pin.
               case "$ref" in ./*) continue ;; esac
               # Container actions pin by image digest instead of a commit SHA.
               case "$ref" in
                 docker://*)
-                  if ! printf '%s' "$ref" | grep -qE '@sha256:[a-f0-9]{64}$'; then
+                  if ! grep -qE '@sha256:[a-f0-9]{64}$' <<<"$ref"; then
                     echo "UNPINNED CONTAINER: $file -> $ref"
                     failed=1
                   fi
                   continue
                   ;;
               esac
-              if ! printf '%s' "$line" | grep -qE '@[a-f0-9]{40}[[:space:]]+#[[:space:]]*v[0-9]'; then
+              if ! grep -qE '@[a-f0-9]{40}[[:space:]]+#[[:space:]]*v[0-9]' <<<"$line"; then
                 echo "UNPINNED OR MISSING '# vX.Y.Z' COMMENT: $file -> $ref"
                 failed=1
               fi
@@ -198,112 +198,6 @@ jobs:
           deny-licenses: GPL-3.0, AGPL-3.0
           comment-summary-in-pr: always
 
-  # Exercises the template AS a template.
-  #
-  # Every gate above reads files. This one rehearses the adopter's path:
-  # bootstrap a scratch copy and assert the result is a clean repository. It is
-  # the only check that can catch an interaction between two individually
-  # correct things - a link to a file bootstrap deletes, an optional value that
-  # leaves an orphaned heading, a removed pack that leaves a dangling
-  # workflow_call.
-  #
-  # Safe to delete once the repository is no longer a template; it skips itself
-  # automatically as soon as the bootstrap script is gone.
-  bootstrap-rehearsal:
-    name: Bootstrap Rehearsal
-    runs-on: ${{ vars.SELF_HOSTED_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - id: detect
-        run: |
-          if [ -f .github/scripts/bootstrap.py ]; then
-            echo "template=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "template=false" >> "$GITHUB_OUTPUT"
-            echo "Not a template any more. Skipping." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Install yamllint and actionlint
-        if: steps.detect.outputs.template == 'true'
-        run: |
-          set -euo pipefail
-          . ./versions.env
-          pip install --disable-pip-version-check "yamllint==${YAMLLINT_VERSION}"
-          url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl -fsSL "$url" -o /tmp/actionlint.tar.gz
-          echo "${ACTIONLINT_SHA256_LINUX_AMD64}  /tmp/actionlint.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin --no-same-owner actionlint
-
-      # Both adoption paths, including the one that removes the Go pack, since
-      # that is where dangling references appear.
-      - name: Rehearse both adoption paths
-        if: steps.detect.outputs.template == 'true'
-        run: |
-          set -euo pipefail
-
-          # $1 = --lang (go|none), $2 = --chart (helm|none), $3 = "filled" or "blank".
-          #
-          # Both matter: blank exercises removing the optional blocks, filled
-          # exercises keeping them. Rehearsing only the blank path is how
-          # leftover marker comments shipped once already.
-          rehearse() {
-            lang="$1"
-            chart="$2"
-            optional="$3"
-            if [ "$optional" = "filled" ]; then
-              docs="https://docs.example.test"
-              slack="https://slack.example.test"
-              home="https://example.test"
-            else
-              docs=""
-              slack=""
-              home=""
-            fi
-            work="$(mktemp -d)"
-            tar -c --exclude=.git . | tar -x -C "$work"
-
-            (
-              cd "$work"
-              # actionlint refuses to run outside a repository.
-              git init -q .
-              python3 .github/scripts/bootstrap.py \
-                --org-name acme --repo-name widget \
-                --repo-description "A widget service" \
-                --copyright-holder "Acme Inc" --copyright-year 2026 \
-                --maintainer-name "Ada Lovelace" --maintainer-github ada \
-                --security-email security@acme.test \
-                --conduct-email conduct@acme.test \
-                --homepage-url "$home" --docs-url "$docs" --slack-url "$slack" \
-                --lang "$lang" --chart "$chart"
-
-              echo "::group::lang=$lang chart=$chart optional=$optional assertions"
-
-              # repo-lint is what asserts the result: no placeholder or
-              # marker survived, no reference dangles, no workflow_call points
-              # at a file the pack removal deleted.
-              python3 .github/scripts/repo-lint.py
-              yamllint --strict .
-              actionlint
-
-              echo "::endgroup::"
-            )
-            rm -rf "$work"
-            echo "lang=$lang chart=$chart optional=$optional rehearsal passed"
-          }
-
-          # Four of the eight combinations: every pack on and off, every
-          # optional value present and absent, without doubling the runtime.
-          rehearse go helm filled
-          rehearse go none blank
-          rehearse none helm blank
-          rehearse none none filled
-
   # The single context that is safe to mark required in a branch ruleset.
   #
   # A path-filtered workflow never reports on a pull request that misses its
@@ -313,7 +207,7 @@ jobs:
   required-checks:
     name: required-checks
     if: always()
-    needs: [actionlint, yamllint, repo-lint, zizmor, pinned-actions, dependency-review, bootstrap-rehearsal]
+    needs: [actionlint, yamllint, repo-lint, zizmor, pinned-actions, dependency-review]
     runs-on: ${{ vars.SELF_HOSTED_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions: {}
