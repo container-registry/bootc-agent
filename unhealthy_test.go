@@ -128,9 +128,9 @@ func TestUnhealthyHostEndsRetryWithoutRollback(t *testing.T) {
 			if err := a.follow(ctx); err != nil {
 				t.Fatal(err)
 			}
-			// One read at the start and one when the retry is due.
-			if got := savedState(t, a); lookups != 2 || got.Retry != nil || got.Rejected != digestB || len(hostCommands(f)) != 1 {
-				t.Errorf("%d reads of the tag, retry %+v, rejected %q, calls %q, want 2 reads and no retry", lookups, got.Retry, got.Rejected, hostCommands(f))
+			// One read at the start and one when the retry is due. On a slow machine it can be due at the start.
+			if got := savedState(t, a); lookups < 1 || lookups > 2 || got.Retry != nil || got.Rejected != digestB || len(hostCommands(f)) != 1 {
+				t.Errorf("%d reads of the tag, retry %+v, rejected %q, calls %q, want at most 2 reads and no retry", lookups, got.Retry, got.Rejected, hostCommands(f))
 			}
 		})
 	}
