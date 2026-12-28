@@ -12,7 +12,7 @@ func crashingHost(t *testing.T, a *agent, f *fakeRunner, bootID string) *agent {
 	t.Helper()
 	next := newAgent(t, f)
 	next.statePath, next.bootc.apply, next.bootID = a.statePath, true, bootID
-	next.healthTimeout, next.lookupInterval = time.Hour, time.Hour
+	next.healthTimeout, next.retryInterval, next.lookupInterval = time.Hour, time.Hour, time.Hour
 	next.loadState()
 	ctx, down := context.WithCancel(t.Context())
 	defer down()

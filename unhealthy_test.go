@@ -19,7 +19,7 @@ func unhealthyHost(t *testing.T, digestB, rollback, tag string) (*agent, *fakeRu
 		fail: map[string]error{"/bin/sh": errors.New("unhealthy")},
 	}
 	a := newAgent(t, f)
-	a.bootc.apply, a.lookupInterval = true, time.Hour
+	a.bootc.apply, a.retryInterval, a.lookupInterval = true, time.Hour, time.Hour
 	a.state.Target = move{To: digestB}
 	a.state.Intent = &intent{Digest: digestB, Check: true}
 	if err := a.saveState(); err != nil {
@@ -82,7 +82,7 @@ func TestUnhealthyHostTriesRollbackAgain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			a, f := unhealthyHost(t, digestB, digestA, tag)
 			f.fail["bootc rollback"] = errors.New("busy")
-			a.checkInterval, a.lookupInterval = time.Millisecond, time.Millisecond
+			a.retryInterval, a.lookupInterval = time.Millisecond, time.Millisecond
 			ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
 			defer stop()
 			f.onCall = func(string) {
@@ -97,6 +97,40 @@ func TestUnhealthyHostTriesRollbackAgain(t *testing.T) {
 			got := savedState(t, a)
 			if n := len(hostCommands(f)); n != 3 || got.Rejected != digestB || got.Intent == nil || got.Intent.Digest != digestA {
 				t.Errorf("%d tries, rejected %q, intent %+v, want 3 and a roll back to A", n, got.Rejected, got.Intent)
+			}
+		})
+	}
+}
+
+func TestUnhealthyHostEndsRetryWithoutRollback(t *testing.T) {
+	for _, tt := range []struct {
+		name, status string
+		apply        bool
+	}{
+		{"rolled back by hand", status(digestB, "", digestA, true), false},
+		{"rollback slot is gone", status(digestB, "", "", false), false},
+		{"rollback slot is gone with apply", status(digestB, "", "", false), true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			a, f := unhealthyHost(t, digestB, digestA, manifestB)
+			f.fail["bootc rollback"] = errors.New("busy")
+			a.bootc.apply, a.retryInterval = tt.apply, 50*time.Millisecond
+			ctx, stop := context.WithTimeout(t.Context(), 2*time.Second)
+			defer stop()
+			f.onCall = func(command string) {
+				if strings.HasPrefix(command, "bootc rollback") {
+					f.status = tt.status
+				}
+			}
+			lookups := 0
+			f.onLookup = func() { lookups++ }
+			if err := a.follow(ctx); err != nil {
+				t.Fatal(err)
+			}
+			// One read at the start and one when the retry is due. On a slow machine it can be due at the start.
+			if got := savedState(t, a); lookups < 1 || lookups > 2 || got.Retry != nil || got.Rejected != digestB || len(hostCommands(f)) != 1 {
+				t.Errorf("%d reads of the tag, retry %+v, rejected %q, calls %q, want at most 2 reads and no retry", lookups, got.Retry, got.Rejected, hostCommands(f))
 			}
 		})
 	}

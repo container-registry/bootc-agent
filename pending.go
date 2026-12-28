@@ -31,7 +31,7 @@ func (a *agent) finishReboot(ctx context.Context, st hostStatus, target move, wa
 	}
 	leaving := a.onUnhealthy(st)
 	return a.change(ctx, "rebooting", want, func(ctx context.Context) error {
-		return a.rebootInto(ctx, leaving, a.bootc.reboot)
+		return a.rebootInto(ctx, target.To, leaving, false, a.bootc.reboot)
 	})
 }
 

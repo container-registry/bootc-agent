@@ -26,7 +26,8 @@ type config struct {
 	image, healthCmd           string
 	statePath                  string
 	healthTimeout              time.Duration
-	checkInterval              time.Duration
+	checkInterval, maxDelay    time.Duration
+	pullStallTimeout           time.Duration
 	apply, dryRun, enforceSigs bool
 	version                    bool
 }
@@ -54,6 +55,8 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	f.StringVar(&c.healthCmd, "health-cmd", getenv("BOOTC_AGENT_HEALTH_CMD"), "shell command that must pass after an update")
 	f.DurationVar(&c.healthTimeout, "health-timeout", envDuration("BOOTC_AGENT_HEALTH_TIMEOUT", "5m"), "how long the health command may keep failing")
 	f.DurationVar(&c.checkInterval, "check-interval", envDuration("BOOTC_AGENT_CHECK_INTERVAL", "15m"), "how often to read the tag")
+	f.DurationVar(&c.maxDelay, "max-delay", envDuration("BOOTC_AGENT_MAX_DELAY", "0"), "longest random pause before a pull and before a reboot, 0 turns it off")
+	f.DurationVar(&c.pullStallTimeout, "pull-stall-timeout", envDuration("BOOTC_AGENT_PULL_STALL_TIMEOUT", "5m"), "end a pull that makes no progress for this long, 0 turns it off")
 	f.StringVar(&c.statePath, "state", cmp.Or(getenv("BOOTC_AGENT_STATE"), "/var/lib/bootc-agent/state.json"), "state file")
 	f.BoolVar(&c.apply, "apply", envBool("BOOTC_AGENT_APPLY"), "reboot into the new image at once")
 	f.BoolVar(&c.dryRun, "dry-run", envBool("BOOTC_AGENT_DRY_RUN"), "log bootc changes instead of running them")
@@ -68,6 +71,12 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	if c.checkInterval <= 0 {
 		envErr = errors.Join(envErr, errors.New("check-interval must be more than 0"))
 	}
+	if c.maxDelay < 0 {
+		envErr = errors.Join(envErr, errors.New("max-delay must not be negative"))
+	}
+	if c.pullStallTimeout < 0 {
+		envErr = errors.Join(envErr, errors.New("pull-stall-timeout must not be negative"))
+	}
 	if c.healthTimeout <= 0 {
 		envErr = errors.Join(envErr, errors.New("health-timeout must be more than 0"))
 	}
@@ -80,9 +89,14 @@ func (c config) summary() []any {
 	if c.healthCmd == "" {
 		healthCmd = "not set"
 	}
+	stall := c.pullStallTimeout.String()
+	if c.pullStallTimeout == 0 {
+		stall = "off"
+	}
 	return []any{
 		"version", version, "image", c.image, "apply", c.apply, "dry_run", c.dryRun,
-		"health_cmd", healthCmd, "health_timeout", c.healthTimeout.String(), "check_interval", c.checkInterval.String(),
+		"health_cmd", healthCmd, "health_timeout", c.healthTimeout.String(), "check_interval", c.checkInterval.String(), "max_delay", c.maxDelay.String(),
+		"pull_stall_timeout", stall,
 	}
 }
 
@@ -102,14 +116,16 @@ func run(ctx context.Context, c config, release <-chan os.Signal) error {
 	}
 	a := &agent{
 		image:          img,
-		bootc:          &bootc{run: execRunner{}, apply: c.apply, dryRun: c.dryRun, enforceSigpolicy: c.enforceSigs},
+		bootc:          &bootc{run: execRunner{}, pull: execRunner{stallTimeout: c.pullStallTimeout}, apply: c.apply, dryRun: c.dryRun, enforceSigpolicy: c.enforceSigs},
 		run:            execRunner{},
 		healthCmd:      c.healthCmd,
 		healthTimeout:  c.healthTimeout,
 		healthInterval: 10 * time.Second,
 		lookupInterval: 30 * time.Second,
+		retryInterval:  time.Minute,
 		checkInterval:  c.checkInterval,
 		rebootGrace:    10 * time.Minute,
+		maxDelay:       c.maxDelay,
 		statePath:      c.statePath,
 		bootID:         readBootID(),
 		release:        release,

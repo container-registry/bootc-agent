@@ -4,12 +4,13 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPulledImageWaitsWhenRebootIsNotCounted(t *testing.T) {
 	f := &fakeRunner{status: status(digestA, "", "", false)}
 	a := newAgent(t, f)
-	a.bootc.apply = true
+	a.bootc.apply, a.retryInterval = true, time.Hour
 	good := a.statePath
 	f.onCall = func(command string) {
 		if strings.HasPrefix(command, "bootc switch") {
@@ -19,8 +20,8 @@ func TestPulledImageWaitsWhenRebootIsNotCounted(t *testing.T) {
 		}
 	}
 	moveTag(t, a, digestB)
-	if len(f.calls) != 1 || a.state.Last.Action != "failed" || len(a.state.Reboots) != 0 {
-		t.Errorf("calls %q last %+v reboots %v, want no reboot and a failed move", f.calls, a.state.Last, a.state.Reboots)
+	if len(f.calls) != 1 || a.state.Retry == nil || len(a.state.Reboots) != 0 {
+		t.Errorf("calls %q retry %+v reboots %v, want no reboot and another try", f.calls, a.state.Retry, a.state.Reboots)
 	}
 	if i := a.state.Intent; i == nil || !i.Check {
 		t.Errorf("intent %+v, want the health check kept", i)

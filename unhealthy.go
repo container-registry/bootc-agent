@@ -37,10 +37,11 @@ func (a *agent) onUnhealthy(st hostStatus) bool {
 	return i != nil && i.Rejected != "" && st.Booted.is(i.Rejected)
 }
 
-// rollBack leaves the unhealthy image named in the intent. A failure never stops the agent, the next check of the tag tries again.
+// rollBack leaves the unhealthy image named in the intent. A failure is planned again and never stops the agent.
 func (a *agent) rollBack(ctx context.Context, st hostStatus) {
 	bad, reason := a.state.Intent.Rejected, errors.New(a.state.Intent.Reason)
 	if st.Rollback == nil {
+		a.state.Retry = nil
 		a.report(bad, "failed", errors.Join(reason, errors.New("no rollback deployment, waiting for another image")))
 		return
 	}
@@ -62,15 +63,20 @@ func (a *agent) rollBack(ctx context.Context, st hostStatus) {
 	if err != nil {
 		reason = errors.Join(reason, err)
 	}
-	a.report(bad, action, reason)
+	a.finish(move{To: bad}, action, reason)
 }
 
-// leaveUnhealthy finishes or repeats a rollback that did not get through.
+// leaveUnhealthy finishes or repeats a rollback that did not get through, when it is due.
 func (a *agent) leaveUnhealthy(ctx context.Context, st hostStatus) {
 	if !a.onUnhealthy(st) {
 		return
 	}
+	if r := a.state.Retry; r != nil && r.wait() > 0 {
+		return
+	}
 	if st.Rollback == nil || !a.rebootAsked.IsZero() || st.RollbackQueued && !a.bootc.apply {
+		// A due retry that stays would fire again at once.
+		a.state.Retry = nil
 		return
 	}
 	slog.Info("trying the rollback from the unhealthy image again", "digest", a.state.Intent.Rejected)
