@@ -61,5 +61,5 @@ The agent runs as root on the host. It needs `bootc`, `skopeo` and `systemctl`, 
 - A failed image is not tried again because of a webhook.
 
 ```bash
-curl -H "Authorization: $SECRET" -d '{"repository":"os/base","tag":"stable"}' http://host.example.com:9180/webhook
+curl -H "Authorization: $SECRET" -d '{"repository":"os/base","tag":"stable"}' https://host.example.com:9180/webhook
 ```
