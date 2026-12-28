@@ -20,4 +20,4 @@ Environment variable or flag. The flag wins.
 | `BOOTC_AGENT_TLS_CERT` | `-tls-cert` | none | TLS certificate file for the webhook |
 | `BOOTC_AGENT_TLS_KEY` | `-tls-key` | none | TLS key file for the webhook |
 
-Wrong settings: exit code 2, reason in the journal.
+Wrong settings or no settings file: exit code 78, reason in the journal. The service is not started again. After any other failure it is, 10 seconds later.
