@@ -448,12 +448,12 @@ tasks:
     desc: Install the pinned tools and the git hooks
     deps: [install-tools]
     cmds:
-      - lefthook install
+      # `go run` with the version from versions.env, so a lefthook on PATH is never used.
+      - go run "github.com/evilmartians/lefthook/v2@${LEFTHOOK_VERSION}" install
 
   install-tools:
     desc: Install the CLI tools the checks need, at the pinned versions
     cmds:
-      - command -v lefthook >/dev/null || brew install lefthook || go install "github.com/evilmartians/lefthook/v2@${LEFTHOOK_VERSION}"
       - command -v node >/dev/null || brew install node
       - command -v yamllint >/dev/null || pip install "yamllint==${YAMLLINT_VERSION}"
       # repo-lint parses YAML; yamllint pulls PyYAML in, but not necessarily
