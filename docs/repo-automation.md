@@ -13,8 +13,8 @@ short version of this in a header comment; this is the map.
 | `dco.yml` | Fails a pull request whose commits lack a sign-off. | nothing |
 | `scorecard.yml` | OpenSSF Scorecard. Skips on private repositories. | `SCORECARD_TOKEN` to also score branch protection |
 | `pr-title.yml` | Requires a conventional-commit pull request title and checks the `## Release Notes` section of the description. | nothing |
-| `labeler.yml`, `pr-size-labeler.yml` | Label pull requests by path and by size. | nothing |
-| `welcome.yml` | Greets first-time contributors. | nothing |
+| `labeler.yml`, `pr-size-labeler.yml` | Label pull requests by path and by size. Skipped for forks. | nothing |
+| `welcome.yml` | Greets the author of a first issue, or of a first pull request from a branch of this repository. | nothing |
 | `apply-settings.yml` | Applies `.github/settings.yml`, and checks for drift weekly. | `SETTINGS_TOKEN` |
 | `release-please.yml` | Opens the release pull request and triggers publishing. | nothing |
 | `release-notes.yml` | Puts each pull request's release notes under its entry in a published release. | nothing |
@@ -74,8 +74,10 @@ Use a fine-grained personal access token scoped to this repository, with **Admin
   push. `.github/actionlint.yaml` ignores actionlint's unknown-type error for `stacked`. Pull requests chained
   by hand without `gh stack` are not a stack: the bottom one is an ordinary pull request, the ones above it
   match no `branches: [main]` trigger.
-- **`pull_request_target` workflows must never check out the pull request.** Four workflows use that trigger and
-  say so; `repo-lint` fails the build if one ever gains a checkout step.
+- **No workflow uses `pull_request_target`.** GitHub restricts that trigger on public repositories by default.
+  Pull request workflows use `pull_request`, where a fork gets a read-only token, so labels and the greeting are
+  skipped for forks. If the trigger ever comes back, it must not check out the pull request; `repo-lint` fails
+  the build if it does.
 - **A `feat:` confined to an excluded path releases nothing.** `exclude-paths` is set to `docs`, `.github` and
   `.release-please`, and it is evaluated per file: one file outside pulls the whole commit back in.
 - **An open release pull request only refreshes when its body would change.** `always-update: true` in

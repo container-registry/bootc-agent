@@ -2,22 +2,16 @@
 name: PR Labeler
 
 # What: Labels pull requests by which paths they touch.
-# Fires on: pull request opened, synchronized or reopened.
+# Fires on: pull request opened, synchronized or reopened, from a branch of this repository.
 # Needs: nothing.
 # Safe to delete if: path labels are not wanted. Delete .github/labeler.yml with it.
 #
-# DO NOT ADD actions/checkout TO THIS WORKFLOW.
-# pull_request_target runs in the base repository's context with a writable
-# token. Checking out the pull request head here executes a fork's code with
-# that token, which is remote code execution against this repository.
-# The trigger is required because a fork pull request must still be labelled.
-on:  # zizmor: ignore[dangerous-triggers]
-  pull_request_target:
+# Branches of this repository only. A pull request from a fork gets a read-only
+# token, so the job is skipped there.
+on:
+  pull_request:
     types: [opened, synchronize, reopened]
 
-# pull_request_target runs with a writable token against the BASE repository so
-# a fork pull request can be labelled. It deliberately never checks out the
-# pull request head: do not add a checkout step here.
 permissions: {}
 
 concurrency:
@@ -26,6 +20,7 @@ concurrency:
 
 jobs:
   labeler:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ vars.SELF_HOSTED_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
