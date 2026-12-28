@@ -362,7 +362,7 @@ func (a *agent) moveTo(ctx context.Context, st hostStatus, target move) (string,
 
 // rebootInto runs the command that reboots into the image and counts that reboot.
 func (a *agent) rebootInto(ctx context.Context, leaving bool, command func(context.Context) error) error {
-	if !a.bootc.apply {
+	if !a.bootc.apply || a.bootc.dryRun {
 		return command(ctx)
 	}
 	undo := a.state.countReboot()
@@ -376,9 +376,7 @@ func (a *agent) rebootInto(ctx context.Context, leaving bool, command func(conte
 		undo()
 		return err
 	}
-	if !a.bootc.dryRun {
-		a.rebootAsked = time.Now()
-	}
+	a.rebootAsked = time.Now()
 	return err
 }
 
@@ -388,10 +386,12 @@ func (a *agent) unstage(ctx context.Context, st hostStatus, target move, want in
 	action, err := a.change(ctx, "unstaged", want, func(ctx context.Context) error {
 		return a.bootc.dropStaged(ctx, st.Staged)
 	})
-	if err != nil || action != "unstaged" || a.bootc.dryRun {
+	if err != nil || action != "unstaged" {
 		return action, err
 	}
-	if st, err = a.bootc.status(ctx); err != nil {
+	if a.bootc.dryRun {
+		st.Staged = nil
+	} else if st, err = a.bootc.status(ctx); err != nil {
 		return "failed", err
 	}
 	if st.Staged != nil {

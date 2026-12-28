@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -348,6 +350,39 @@ func TestDryRunChangesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(a.statePath); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("state file: %v, want it absent", err)
+	}
+}
+
+func TestDryRunShowsEveryCheck(t *testing.T) {
+	for name, tt := range map[string]struct {
+		before string
+		want   []string
+	}{
+		"new image":                          {status(digestA, "", "", false), []string{"bootc switch", "systemctl reboot"}},
+		"queued rollback under a staged one": {status(digestA, digestC, digestB, true), []string{"ostree admin undeploy 0", "systemctl reboot"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			old := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+			defer slog.SetDefault(old)
+			f := &fakeRunner{status: tt.before}
+			a := newAgent(t, f)
+			a.bootc.apply, a.bootc.dryRun = true, true
+			// No reboot happens, so none may count for the limit.
+			const checks = maxReboots + 1
+			for range checks {
+				moveTag(t, a, digestB)
+			}
+			for _, command := range tt.want {
+				if n := strings.Count(out.String(), command); n != checks {
+					t.Errorf("%q is logged %d times in %d checks", command, n, checks)
+				}
+			}
+			if len(f.calls) != 0 {
+				t.Errorf("calls %q, want none", f.calls)
+			}
+		})
 	}
 }
 
